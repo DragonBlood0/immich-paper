@@ -29,7 +29,7 @@
                 android:id="@+id/enabledSwitch"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Use playlist as wallpaper"
+                android:text="Playing as wallpaper"
                 android:textAppearance="?attr/textAppearanceTitleMedium" />
 
             <TextView
@@ -45,7 +45,7 @@
                     android:id="@+id/orderSorted"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Sorted (the order of the list below)" />
+                    android:text="Sorted (top to bottom)" />
 
                 <RadioButton
                     android:id="@+id/orderRandom"

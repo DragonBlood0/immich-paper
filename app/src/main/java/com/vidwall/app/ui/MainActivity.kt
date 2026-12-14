@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.widget.ImageButton
 import android.os.Handler
 import android.os.Looper
 import android.view.LayoutInflater
@@ -79,7 +80,6 @@ class MainActivity : AppCompatActivity() {
         toolbar.inflateMenu(R.menu.toolbar_main)
         toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                R.id.action_playlist_settings -> startActivity(Intent(this, PlaylistSettingsActivity::class.java))
                 R.id.action_select_all -> {
                     if (selected.size == Store.state.videos.size) selected.clear()
                     else Store.state.videos.forEach { selected.add(it.id) }
@@ -122,6 +122,7 @@ class MainActivity : AppCompatActivity() {
         applyBtn = findViewById(R.id.applyBtn)
         doubleTap = findViewById(R.id.doubleTapSwitch)
         applyBtn.setOnClickListener { applyLiveWallpaper() }
+        findViewById<View>(R.id.widgetStyleBtn).setOnClickListener { startActivity(Intent(this, WidgetStyleActivity::class.java)) }
         doubleTap.setOnCheckedChangeListener { _, checked ->
             if (Store.state.doubleTapNext != checked) {
                 Store.state.doubleTapNext = checked
@@ -134,8 +135,26 @@ class MainActivity : AppCompatActivity() {
         nowTitle = findViewById(R.id.nowTitle)
         nowSub = findViewById(R.id.nowSub)
         findViewById<View>(R.id.nowNext).setOnClickListener { skip(false) }
-        findViewById<View>(R.id.nowRandom).setOnClickListener { skip(true) }
-        findViewById<View>(R.id.nowBar).setOnClickListener { Controller.current()?.let { openPreview(it) } }
+        findViewById<View>(R.id.nowPrev).setOnClickListener {
+            if (Controller.previous(this) == null) Toast.makeText(this, "Add some videos first", Toast.LENGTH_SHORT).show()
+        }
+        findViewById<View>(R.id.nowSettings).setOnClickListener {
+            val s = Store.state
+            val pl = s.activePlaylist()?.takeIf { Scheduler.playlistActive(s) }
+            if (pl != null) {
+                startActivity(Intent(this, PlaylistSettingsActivity::class.java).putExtra(PlaylistSettingsActivity.EXTRA_ID, pl.id))
+            } else {
+                Toast.makeText(this, "No playlist is playing. Pick one to play.", Toast.LENGTH_SHORT).show()
+                findViewById<BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.tab_playlist
+            }
+        }
+        // Tap the bar: open the playing playlist (like a music app), or the video when no playlist plays.
+        findViewById<View>(R.id.nowBar).setOnClickListener {
+            val s = Store.state
+            val pl = s.activePlaylist()
+            if (pl != null && Scheduler.playlistActive(s)) openPlaylist(this, pl)
+            else Controller.current()?.let { openPreview(it) }
+        }
 
         val tab = savedInstanceState?.getInt(KEY_TAB) ?: R.id.tab_videos
         nav.selectedItemId = tab
@@ -170,7 +189,6 @@ class MainActivity : AppCompatActivity() {
         m.findItem(R.id.action_select_all).isVisible = selecting
         m.findItem(R.id.action_add_playlist).isVisible = selecting
         m.findItem(R.id.action_remove).isVisible = selecting
-        m.findItem(R.id.action_playlist_settings).isVisible = !selecting && currentTab == R.id.tab_playlist
         if (selecting) fab.hide() else fab.show()
         backInSelect.isEnabled = selecting
     }
@@ -192,24 +210,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun addSelectedToPlaylist() {
-        val p = Store.state.playlist
-        val ids = Store.state.videos.map { it.id }.filter { it in selected && p.entries.none { e -> e.videoId == it } }
-        ids.forEach { p.entries.add(PlaylistEntry(it)) }
-        Store.save()
-        val already = selected.size - ids.size
-        Toast.makeText(
-            this,
-            "Added ${ids.size} to the playlist" + if (already > 0) " ($already already in it)" else "",
-            Toast.LENGTH_SHORT,
-        ).show()
-        clearSelection()
+        val ids = Store.state.videos.map { it.id }.filter { it in selected }
+        choosePlaylists(this, ids) { clearSelection() }
     }
 
     private fun removeSelected() {
         val ids = selected.toList()
         MaterialAlertDialogBuilder(this)
             .setTitle(if (ids.size == 1) "Remove 1 video from the app?" else "Remove ${ids.size} videos from the app?")
-            .setMessage("The files stay on your device. They are only removed from this app and its playlist.")
+            .setMessage("The files stay on your device. They are only removed from this app and its playlists.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Remove") { _, _ ->
                 removeVideosFromApp(this, ids)
@@ -244,7 +253,7 @@ class MainActivity : AppCompatActivity() {
         nowSub.text = when {
             cur == null -> "Add videos to get started"
             !on -> "Wallpaper not applied yet"
-            playlist -> "Playlist · ${s.playlist.entries.size} videos"
+            playlist -> "Playlist: ${s.activePlaylist()!!.name}"
             else -> "Single video"
         }
         if (cur != null) Thumbs.load(nowThumb, cur) else nowThumb.setImageDrawable(null)
@@ -330,7 +339,7 @@ class MainActivity : AppCompatActivity() {
             h.name.text = v.name
             h.duration.text = formatDuration(v.durationMs)
             val playing = Controller.current(s)?.id == v.id
-            val inPlaylist = s.playlist.entries.any { it.videoId == v.id }
+            val inPlaylist = s.playlists.any { p -> p.entries.any { it.videoId == v.id } }
             h.badge.text = when {
                 playing -> "▶ Now"
                 inPlaylist -> "Playlist"

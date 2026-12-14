@@ -65,12 +65,12 @@
         </LinearLayout>
 
         <ImageButton
-            android:id="@+id/nowRandom"
+            android:id="@+id/nowPrev"
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Random video"
-            android:src="@drawable/ic_shuffle"
+            android:contentDescription="Previous video"
+            android:src="@drawable/ic_prev"
             app:tint="?attr/colorOnSurface" />
 
         <ImageButton
@@ -81,6 +81,15 @@
             android:contentDescription="Next video"
             android:src="@drawable/ic_next"
             app:tint="?attr/colorOnSurface" />
+
+        <ImageButton
+            android:id="@+id/nowSettings"
+            android:layout_width="44dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Playlist settings"
+            android:src="@drawable/ic_gear"
+            app:tint="?attr/colorOnSurfaceVariant" />
     </LinearLayout>
 
     <com.google.android.material.bottomnavigation.BottomNavigationView

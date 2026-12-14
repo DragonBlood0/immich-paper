@@ -25,6 +25,7 @@ object Scheduler {
     }
 
     private val bag = ArrayDeque<String>()
+    private var bagOwner: String? = null
 
     fun nowMinute(): Int {
         val c = Calendar.getInstance()
@@ -38,7 +39,7 @@ object Scheduler {
     }
 
     fun playlistActive(s: AppState): Boolean =
-        s.playlist.enabled && s.playlist.entries.any { Store.video(it.videoId) != null }
+        s.activePlaylist()?.entries?.any { Store.video(it.videoId) != null } == true
 
     /** True if the "play full only below N minutes" rule says this video gets skipped. */
     fun tooLong(p: PlaylistSettings, durationMs: Long): Boolean =
@@ -46,9 +47,9 @@ object Scheduler {
             durationMs > p.intervalMs && durationMs > p.limitMs
 
     /** Entries allowed right now, by the time-of-day rule. */
-    private fun candidates(s: AppState, minute: Int): List<PlaylistEntry> {
-        val all = s.playlist.entries.filter { Store.video(it.videoId) != null }
-        if (s.playlist.order != PlayOrder.TIME_OF_DAY) return all
+    private fun candidates(p: PlaylistSettings, minute: Int): List<PlaylistEntry> {
+        val all = p.entries.filter { Store.video(it.videoId) != null }
+        if (p.order != PlayOrder.TIME_OF_DAY) return all
         val timed = all.filter { it.hasWindow && inWindow(it, minute) }
         if (timed.isNotEmpty()) return timed
         val anytime = all.filter { !it.hasWindow }
@@ -56,20 +57,21 @@ object Scheduler {
     }
 
     /** Candidates minus skipped long videos (if everything would be skipped, keep them all). */
-    fun pool(s: AppState, minute: Int = nowMinute()): List<PlaylistEntry> {
-        val c = candidates(s, minute)
-        val ok = c.filter { !tooLong(s.playlist, Store.video(it.videoId)!!.durationMs) }
+    fun pool(p: PlaylistSettings, minute: Int = nowMinute()): List<PlaylistEntry> {
+        val c = candidates(p, minute)
+        val ok = c.filter { !tooLong(p, Store.video(it.videoId)!!.durationMs) }
         return ok.ifEmpty { c }
     }
 
-    fun isEligibleNow(s: AppState, id: String, minute: Int = nowMinute()) = pool(s, minute).any { it.videoId == id }
+    fun isEligibleNow(p: PlaylistSettings, id: String, minute: Int = nowMinute()) = pool(p, minute).any { it.videoId == id }
 
-    fun next(s: AppState, currentId: String?, random: Boolean, minute: Int = nowMinute()): String? {
-        val pool = pool(s, minute)
+    fun next(p: PlaylistSettings, currentId: String?, random: Boolean, minute: Int = nowMinute()): String? {
+        val pool = pool(p, minute)
         if (pool.isEmpty()) return null
         val ids = pool.map { it.videoId }.distinct()
-        if (random || s.playlist.order == PlayOrder.RANDOM) {
+        if (random || p.order == PlayOrder.RANDOM) {
             if (ids.size == 1) return ids[0]
+            if (bagOwner != p.id) { bag.clear(); bagOwner = p.id }
             // Shuffle bag: every video plays once before any repeats.
             repeat(2) {
                 while (bag.isNotEmpty()) {
@@ -81,7 +83,7 @@ object Scheduler {
             return ids.filter { it != currentId }.random()
         }
         // Sorted / time of day: follow the user's order.
-        val all = s.playlist.entries
+        val all = p.entries
         val cur = all.indexOfFirst { it.videoId == currentId }
         for (k in 1..all.size) {
             val e = all[(cur + k).mod(all.size)]
@@ -92,7 +94,7 @@ object Scheduler {
 
     fun plan(s: AppState, v: VideoItem): Plan {
         if (!playlistActive(s)) return Plan.LOOP_FOREVER
-        val p = s.playlist
+        val p = s.activePlaylist()!!
         val d = v.durationMs
         if (!p.playFull || d <= 0) return Plan.SWITCH_AT_INTERVAL
         if (d <= p.intervalMs) return Plan.LOOP_THEN_FINISH

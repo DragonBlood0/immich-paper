@@ -33,6 +33,22 @@
             android:text="Scale mode, position and volume are set per video: tap a video in the Videos tab to preview and adjust it."
             android:textAppearance="?attr/textAppearanceBodySmall" />
 
+        <TextView style="@style/SectionTitle" android:text="Home screen widget" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/widgetStyleBtn"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Widget appearance" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Colour, opacity and blur of the “Now playing” widget. Add the widget from your home screen's widget list."
+            android:textAppearance="?attr/textAppearanceBodySmall" />
+
         <TextView style="@style/SectionTitle" android:text="Skipping videos" />
 
         <com.google.android.material.materialswitch.MaterialSwitch

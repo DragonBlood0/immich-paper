@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:background="@drawable/wg_clip"
+    android:clipToOutline="true"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/wBgImg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/wBg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:alpha="0.9"
+        android:src="@drawable/wg_bg"
+        android:tint="#FF1B1D24" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="4dp">
+
+        <LinearLayout
+            android:id="@+id/wBody"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/wPlaylist"
+                android:text="My playlist"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="#FFB8C4FF"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/wTitle"
+                android:text="Now playing"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="#FFFFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/wPrev"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/wg_btn"
+                android:contentDescription="Previous video"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/wg_prev" />
+            <ImageButton
+                android:id="@+id/wMute"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/wg_btn"
+                android:contentDescription="Mute or unmute"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/wg_volume_off" />
+            <ImageButton
+                android:id="@+id/wNext"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/wg_btn"
+                android:contentDescription="Next video"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/wg_next" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

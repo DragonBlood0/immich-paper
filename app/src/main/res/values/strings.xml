@@ -5,4 +5,5 @@
     <string name="shortcut_random">Random wallpaper</string>
     <string name="tile_next">Next wallpaper</string>
     <string name="tile_random">Random wallpaper</string>
+    <string name="widget_description">Now playing: playlist, video, sound, previous and next</string>
 </resources>

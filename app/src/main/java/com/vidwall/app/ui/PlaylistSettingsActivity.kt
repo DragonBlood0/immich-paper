@@ -30,6 +30,7 @@ import com.vidwall.app.model.LongVideoPolicy
 import com.vidwall.app.model.PlayOrder
 import com.vidwall.app.model.PlaylistEntry
 import com.vidwall.app.model.PlaylistSettings
+import com.vidwall.app.playback.Controller
 import com.vidwall.app.playback.Scheduler
 import java.util.Collections
 
@@ -37,7 +38,9 @@ import java.util.Collections
 /** Playlist settings, opened from the gear icon on the Playlist tab. */
 class PlaylistSettingsActivity : AppCompatActivity() {
 
-    private val p: PlaylistSettings get() = Store.state.playlist
+    companion object { const val EXTRA_ID = "playlist" }
+
+    private lateinit var p: PlaylistSettings
     private var loading = false
 
     private lateinit var enabledSwitch: MaterialSwitch
@@ -59,10 +62,17 @@ class PlaylistSettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Store.init(this)
+        val pl = Store.state.playlist(intent.getStringExtra(EXTRA_ID))
+        if (pl == null) { finish(); return }
+        p = pl
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_playlist_settings)
         findViewById<android.view.View>(R.id.root).padForSystemBars()
-        findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener { finish() }
+        findViewById<MaterialToolbar>(R.id.toolbar).apply {
+            title = "${p.name} settings"
+            setNavigationOnClickListener { finish() }
+        }
         enabledSwitch = findViewById(R.id.enabledSwitch)
         orderGroup = findViewById(R.id.orderGroup)
         intervalGroup = findViewById(R.id.intervalGroup)
@@ -92,7 +102,7 @@ class PlaylistSettingsActivity : AppCompatActivity() {
 
     private fun loadIntoViews() {
         loading = true
-        enabledSwitch.isChecked = p.enabled
+        enabledSwitch.isChecked = Store.state.activePlaylistId == p.id
         orderGroup.check(
             when (p.order) {
                 PlayOrder.SORTED -> R.id.orderSorted
@@ -120,8 +130,12 @@ class PlaylistSettingsActivity : AppCompatActivity() {
     private fun wireListeners() {
         enabledSwitch.setOnCheckedChangeListener { _, c ->
             if (loading) return@setOnCheckedChangeListener
-            p.enabled = c
-            if (c && p.entries.isEmpty()) Toast.makeText(this, "Add videos to the playlist below", Toast.LENGTH_SHORT).show()
+            if (c) {
+                if (p.entries.isEmpty()) Toast.makeText(this, "Add videos to this playlist first", Toast.LENGTH_SHORT).show()
+                Controller.playPlaylist(this, p)
+            } else if (Store.state.activePlaylistId == p.id) {
+                Store.state.activePlaylistId = null
+            }
             save()
         }
         orderGroup.setOnCheckedChangeListener { _, id ->

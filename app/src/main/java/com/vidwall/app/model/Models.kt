@@ -105,8 +105,10 @@ data class PlaylistEntry(
     }
 }
 
-class PlaylistSettings {
-    var enabled = false
+class PlaylistSettings(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    var name: String = "My playlist",
+) {
     var order = PlayOrder.SORTED
     var intervalInput = IntervalInput.MINUTES
     var intervalMs: Long = 5 * 60_000L
@@ -121,7 +123,7 @@ class PlaylistSettings {
     var currentId: String? = null
 
     fun toJson(): JSONObject = JSONObject()
-        .put("enabled", enabled).put("order", order.name).put("input", intervalInput.name)
+        .put("id", id).put("name", name).put("order", order.name).put("input", intervalInput.name)
         .put("interval", intervalMs).put("full", playFull).put("limitOn", limitEnabled)
         .put("limit", limitMs).put("policy", policy.name)
         .put("entries", JSONArray().apply { entries.forEach { put(it.toJson()) } })
@@ -129,9 +131,11 @@ class PlaylistSettings {
 
     companion object {
         fun fromJson(o: JSONObject?): PlaylistSettings {
-            val p = PlaylistSettings()
-            if (o == null) return p
-            p.enabled = o.optBoolean("enabled")
+            if (o == null) return PlaylistSettings()
+            val p = PlaylistSettings(
+                o.optString("id").ifEmpty { java.util.UUID.randomUUID().toString() },
+                o.optString("name").ifEmpty { "My playlist" },
+            )
             p.order = enumOr(o.optString("order"), PlayOrder.SORTED)
             p.intervalInput = enumOr(o.optString("input"), IntervalInput.MINUTES)
             p.intervalMs = o.optLong("interval", p.intervalMs).coerceAtLeast(MIN_INTERVAL_MS)
@@ -155,16 +159,20 @@ class AppState {
     /** Video used when the playlist is off. */
     var activeVideoId: String? = null
     /** 0 = muted (default). */
-    var volume = 0f
     var doubleTapNext = false
-    var playlist = PlaylistSettings()
+    val playlists = mutableListOf<PlaylistSettings>()
+    /** The playlist driving the wallpaper; null = single video ([activeVideoId]). */
+    var activePlaylistId: String? = null
+
+    fun playlist(id: String?): PlaylistSettings? = if (id == null) null else playlists.firstOrNull { it.id == id }
+    fun activePlaylist(): PlaylistSettings? = playlist(activePlaylistId)
 
     fun toJson(): JSONObject = JSONObject()
         .put("videos", JSONArray().apply { videos.forEach { put(it.toJson()) } })
         .put("active", activeVideoId ?: JSONObject.NULL)
-        .put("volume", volume.toDouble())
         .put("doubleTap", doubleTapNext)
-        .put("playlist", playlist.toJson())
+        .put("playlists", JSONArray().apply { playlists.forEach { put(it.toJson()) } })
+        .put("activePlaylist", activePlaylistId ?: JSONObject.NULL)
 
     companion object {
         fun fromJson(o: JSONObject): AppState {
@@ -173,9 +181,21 @@ class AppState {
                 for (i in 0 until a.length()) s.videos.add(VideoItem.fromJson(a.getJSONObject(i)))
             }
             s.activeVideoId = if (o.isNull("active")) null else o.optString("active")
-            s.volume = o.optDouble("volume", 0.0).toFloat().coerceIn(0f, 1f)
             s.doubleTapNext = o.optBoolean("doubleTap")
-            s.playlist = PlaylistSettings.fromJson(o.optJSONObject("playlist"))
+            val arr = o.optJSONArray("playlists")
+            if (arr != null) {
+                for (i in 0 until arr.length()) s.playlists.add(PlaylistSettings.fromJson(arr.getJSONObject(i)))
+                s.activePlaylistId = if (o.isNull("activePlaylist")) null else o.optString("activePlaylist")
+            } else {
+                // Migrate the old single playlist.
+                o.optJSONObject("playlist")?.let { old ->
+                    val p = PlaylistSettings.fromJson(old)
+                    if (p.entries.isNotEmpty() || old.optBoolean("enabled")) {
+                        s.playlists.add(p)
+                        if (old.optBoolean("enabled")) s.activePlaylistId = p.id
+                    }
+                }
+            }
             return s
         }
     }

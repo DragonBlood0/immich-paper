@@ -83,7 +83,8 @@ class VideoWallpaperService : WallpaperService() {
                 if (prepared) runCatching { player?.start() }
                 main.post(tick)
             } else {
-                if (prepared) runCatching { player?.pause() }
+                // pause() on a player that never started is an error (-38): only pause a playing one.
+                if (prepared) runCatching { player?.let { if (it.isPlaying) it.pause() } }
             }
         }
 
@@ -178,7 +179,7 @@ class VideoWallpaperService : WallpaperService() {
 
         private fun applyLooping() {
             val p = player ?: return
-            val interval = Store.state.playlist.intervalMs
+            val interval = Store.state.activePlaylist()?.intervalMs ?: Long.MAX_VALUE
             p.isLooping = when (plan) {
                 Plan.PLAY_ONCE -> false
                 Plan.LOOP_THEN_FINISH -> SystemClock.elapsedRealtime() - startedAt < interval
@@ -190,20 +191,21 @@ class VideoWallpaperService : WallpaperService() {
             val s = Store.state
             val p = player ?: return
             if (!Scheduler.playlistActive(s)) return
+            val pl = s.activePlaylist()!!
             val elapsed = SystemClock.elapsedRealtime() - startedAt
-            val interval = s.playlist.intervalMs
+            val interval = pl.intervalMs
             when (plan) {
                 Plan.SWITCH_AT_INTERVAL -> if (elapsed >= interval) { advance(false); return }
                 Plan.LOOP_THEN_FINISH -> if (elapsed >= interval && p.isLooping) p.isLooping = false
                 else -> Unit
             }
             // Time of day: leave a video once its time window is over (unless it is playing in full).
-            if (s.playlist.order == PlayOrder.TIME_OF_DAY && plan != Plan.PLAY_ONCE) {
+            if (pl.order == PlayOrder.TIME_OF_DAY && plan != Plan.PLAY_ONCE) {
                 val minute = Scheduler.nowMinute()
                 if (minute != lastMinuteChecked) {
                     lastMinuteChecked = minute
                     val cur = current
-                    if (cur != null && !Scheduler.isEligibleNow(s, cur.id, minute)) advance(false)
+                    if (cur != null && !Scheduler.isEligibleNow(pl, cur.id, minute)) advance(false)
                 }
             }
         }

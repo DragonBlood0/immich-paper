@@ -152,15 +152,8 @@ class EditorActivity : AppCompatActivity() {
             push()
         }
         playlistBtn.setOnClickListener {
-            val p = Store.state.playlist
-            if (p.entries.any { it.videoId == video.id }) {
-                p.entries.removeAll { it.videoId == video.id }
-                Toast.makeText(this, "Removed from playlist", Toast.LENGTH_SHORT).show()
-            } else {
-                p.entries.add(PlaylistEntry(video.id))
-                Toast.makeText(this, "Added to playlist", Toast.LENGTH_SHORT).show()
-            }
             saveSettings()
+            choosePlaylists(this, listOf(video.id))
         }
         applyBtn.setOnClickListener { applyAsWallpaper() }
         findViewById<View>(R.id.removeBtn).setOnClickListener { confirmRemove() }
@@ -231,15 +224,16 @@ class EditorActivity : AppCompatActivity() {
     private fun updateStatus() {
         if (removed) return
         val s = Store.state
-        val inPlaylist = s.playlist.entries.any { it.videoId == video.id }
+        val inPlaylists = s.playlists.count { p -> p.entries.any { it.videoId == video.id } }
+        val inPlaylist = inPlaylists > 0
         val isCurrent = Controller.current(s)?.id == video.id
-        playlistBtn.text = if (inPlaylist) "− Playlist" else "+ Playlist"
+        playlistBtn.text = if (inPlaylist) "Playlists" else "+ Playlist"
         applyBtn.text = if (isCurrent && wallpaperActive()) "Applied ✓" else "Apply"
         subtitle.text = listOfNotNull(
             formatDuration(video.durationMs),
             if (video.width > 0) "${video.width}×${video.height}" else null,
             if (isCurrent) "current wallpaper" else null,
-            if (inPlaylist) "in playlist" else null,
+            if (inPlaylist) "in $inPlaylists playlist${if (inPlaylists == 1) "" else "s"}" else null,
         ).joinToString("  ·  ")
     }
 
@@ -254,12 +248,10 @@ class EditorActivity : AppCompatActivity() {
     }
 
     private fun applyAsWallpaper() {
-        val s = Store.state
-        s.activeVideoId = video.id
-        val wasPlaylist = s.playlist.enabled
-        s.playlist.enabled = false
+        val wasPlaylist = Store.state.activePlaylist() != null
         saveSettings()
-        if (wasPlaylist) Toast.makeText(this, "Playlist turned off, showing this video", Toast.LENGTH_SHORT).show()
+        Controller.playSingle(this, video.id)
+        if (wasPlaylist) Toast.makeText(this, "Playlist stopped, showing this video", Toast.LENGTH_SHORT).show()
         if (!wallpaperActive()) {
             val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(
                 WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,

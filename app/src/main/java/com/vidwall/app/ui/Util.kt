@@ -96,6 +96,10 @@ object Thumbs {
         }
     }
 
+    /** Blocking: cached thumbnail or a freshly extracted one. Call off the main thread. */
+    fun bitmap(ctx: Context, v: VideoItem): Bitmap? =
+        cache.get(v.id) ?: frame(ctx.applicationContext, v)?.also { cache.put(v.id, it) }
+
     private fun frame(ctx: Context, v: VideoItem): Bitmap? {
         val r = MediaMetadataRetriever()
         return try {
@@ -118,9 +122,11 @@ fun removeVideosFromApp(ctx: Context, ids: Collection<String>) {
     val s = Store.state
     val gone = s.videos.filter { it.id in ids }
     s.videos.removeAll(gone)
-    s.playlist.entries.removeAll { it.videoId in ids }
+    s.playlists.forEach { p ->
+        p.entries.removeAll { it.videoId in ids }
+        if (p.currentId in ids) p.currentId = null
+    }
     if (s.activeVideoId in ids) s.activeVideoId = s.videos.firstOrNull()?.id
-    if (s.playlist.currentId in ids) s.playlist.currentId = null
     gone.forEach {
         runCatching {
             ctx.contentResolver.releasePersistableUriPermission(Uri.parse(it.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)

@@ -15,6 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 object Store {
     private var file: File? = null
+    private var app: Context? = null
     var state = AppState()
         private set
 
@@ -23,6 +24,7 @@ object Store {
 
     fun init(ctx: Context) {
         if (file != null) return
+        app = ctx.applicationContext
         val f = File(ctx.applicationContext.filesDir, "state.json")
         file = f
         state = runCatching { AppState.fromJson(JSONObject(f.readText())) }.getOrElse { AppState() }
@@ -38,7 +40,10 @@ object Store {
             tmp.writeText(state.toJson().toString())
             if (!tmp.renameTo(f)) f.writeText(tmp.readText())
         }
-        main.post { listeners.forEach { it() } }
+        main.post {
+            listeners.forEach { it() }
+            app?.let { com.vidwall.app.widget.NowPlayingWidget.updateAll(it) }
+        }
     }
 
     fun addListener(l: () -> Unit) { listeners.add(l) }
