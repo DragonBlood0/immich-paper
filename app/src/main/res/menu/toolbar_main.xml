@@ -5,6 +5,5 @@
     <item android:id="@+id/action_add_playlist" android:icon="@drawable/ic_playlist_add" android:title="Add to playlist" app:showAsAction="always" />
     <item android:id="@+id/action_download" android:icon="@drawable/ic_download" android:title="Download" app:showAsAction="always" />
     <item android:id="@+id/action_random" android:icon="@drawable/ic_casino" android:title="Random wallpaper from Immich" app:showAsAction="always" />
-    <item android:id="@+id/action_immich_settings" android:icon="@drawable/ic_gear" android:title="Immich settings" app:showAsAction="always" />
     <item android:id="@+id/action_remove" android:icon="@drawable/ic_delete" android:title="Remove from app" app:showAsAction="always" />
 </menu>

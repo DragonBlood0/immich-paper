@@ -101,7 +101,6 @@ class MainActivity : AppCompatActivity() {
                 R.id.action_add_playlist -> addSelectedToPlaylist()
                 R.id.action_download -> immichPage.downloadSelected()
                 R.id.action_random -> randomFromImmich()
-                R.id.action_immich_settings -> immichPage.openSettings()
                 R.id.action_remove -> removeSelected()
             }
             true
@@ -138,6 +137,7 @@ class MainActivity : AppCompatActivity() {
         doubleTap = findViewById(R.id.doubleTapSwitch)
         applyBtn.setOnClickListener { applyLiveWallpaper() }
         findViewById<View>(R.id.widgetStyleBtn).setOnClickListener { startActivity(Intent(this, WidgetStyleActivity::class.java)) }
+        findViewById<View>(R.id.immichSettingsBtn).setOnClickListener { startActivity(Intent(this, ImmichSettingsActivity::class.java)) }
         doubleTap.setOnCheckedChangeListener { _, checked ->
             if (Store.state.doubleTapNext != checked) {
                 Store.state.doubleTapNext = checked
@@ -210,7 +210,6 @@ class MainActivity : AppCompatActivity() {
         m.findItem(R.id.action_remove).isVisible = selecting && !immich
         m.findItem(R.id.action_download).isVisible = selecting && immich
         m.findItem(R.id.action_random).isVisible = !selecting && immich && ImmichConfig.load(this).configured
-        m.findItem(R.id.action_immich_settings).isVisible = !selecting && immich
         grids().forEach { if (selecting) it.fab.hide() else it.fab.show() }
         backInSelect.isEnabled = selecting
     }
@@ -297,6 +296,10 @@ class MainActivity : AppCompatActivity() {
         status.text = if (on) "Immich Paper is your current live wallpaper." else "Immich Paper is not your live wallpaper yet."
         applyBtn.text = if (on) "Open wallpaper picker again" else "Set live wallpaper"
         doubleTap.isChecked = s.doubleTapNext
+        val icfg = ImmichConfig.load(this)
+        findViewById<TextView>(R.id.immichSettingsText).text =
+            if (icfg.configured) "Connected to ${runCatching { Uri.parse(icfg.base).host }.getOrNull() ?: icfg.base}. Server, API key, download quality, filters and hidden albums for the Immich tab."
+            else "Not connected. Add your Immich server and API key to browse your library in the Immich tab."
 
         // videos and images (drop selections of items that are gone)
         if (currentTab != R.id.tab_immich && selected.retainAll(s.videos.map { it.id }.toSet())) updateToolbar()

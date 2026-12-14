@@ -49,6 +49,22 @@
             android:text="Colour, opacity and blur of the “Now playing” widget. Add the widget from your home screen's widget list."
             android:textAppearance="?attr/textAppearanceBodySmall" />
 
+        <TextView style="@style/SectionTitle" android:text="Immich" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/immichSettingsBtn"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Immich settings" />
+
+        <TextView
+            android:id="@+id/immichSettingsText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textAppearance="?attr/textAppearanceBodySmall" />
+
         <TextView style="@style/SectionTitle" android:text="Skipping videos" />
 
         <com.google.android.material.materialswitch.MaterialSwitch

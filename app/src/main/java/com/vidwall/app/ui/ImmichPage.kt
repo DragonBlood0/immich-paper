@@ -225,7 +225,7 @@ class ImmichPage(
                         else -> "${results.size} $what"
                     }
                 }.onFailure {
-                    status.text = it.message
+                    status.text = "${it.message}\nCheck the server and API key in Settings → Immich settings."
                     adapter.notifyDataSetChanged()
                 }
             }
