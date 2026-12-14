@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item android:id="@+id/action_select_all" android:icon="@drawable/ic_select_all" android:title="Select all" app:showAsAction="always" />
+    <item android:id="@+id/action_add_playlist" android:icon="@drawable/ic_playlist_add" android:title="Add to playlist" app:showAsAction="always" />
+    <item android:id="@+id/action_remove" android:icon="@drawable/ic_delete" android:title="Remove from app" app:showAsAction="always" />
+    <item android:id="@+id/action_playlist_settings" android:icon="@drawable/ic_gear" android:title="Playlist settings" app:showAsAction="always" />
+</menu>

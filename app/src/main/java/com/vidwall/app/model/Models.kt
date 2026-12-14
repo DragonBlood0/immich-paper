@@ -1,0 +1,182 @@
+package com.vidwall.app.model
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** How a video is fitted onto the screen. */
+enum class ScaleMode(val label: String) {
+    /** Stretch to exactly fill the screen (aspect ratio ignored). */
+    FILL("Fill"),
+    /** Whole video visible, letterboxed. */
+    FIT("Fit"),
+    /** Video covers the whole screen, cropped; can be panned and zoomed in. */
+    COVER("Cover"),
+    /** Free position and size, anything goes. */
+    FREE("Free"),
+}
+
+enum class PlayOrder { SORTED, RANDOM, TIME_OF_DAY }
+
+/** What to do with a video longer than the "play full" limit. */
+enum class LongVideoPolicy { SKIP, CUT }
+
+/** How the user entered the change interval (only affects the UI). */
+enum class IntervalInput { MINUTES, EXACT }
+
+private inline fun <reified T : Enum<T>> enumOr(name: String?, def: T): T =
+    enumValues<T>().firstOrNull { it.name == name } ?: def
+
+data class Placement(
+    var mode: ScaleMode = ScaleMode.COVER,
+    /** Cover mode: pan within the cropped overflow, -1..1 on each axis. */
+    var coverX: Float = 0f,
+    var coverY: Float = 0f,
+    /** Cover mode: extra zoom, >= 1. */
+    var coverZoom: Float = 1f,
+    /** Free mode: center offset as a fraction of the screen size. */
+    var freeX: Float = 0f,
+    var freeY: Float = 0f,
+    /** Free mode: scale relative to "fit". */
+    var freeScale: Float = 1f,
+) {
+    fun setFrom(o: Placement) {
+        mode = o.mode; coverX = o.coverX; coverY = o.coverY; coverZoom = o.coverZoom
+        freeX = o.freeX; freeY = o.freeY; freeScale = o.freeScale
+    }
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("mode", mode.name)
+        .put("cx", coverX.toDouble()).put("cy", coverY.toDouble()).put("cz", coverZoom.toDouble())
+        .put("fx", freeX.toDouble()).put("fy", freeY.toDouble()).put("fs", freeScale.toDouble())
+
+    companion object {
+        fun fromJson(o: JSONObject?): Placement {
+            if (o == null) return Placement()
+            return Placement(
+                enumOr(o.optString("mode"), ScaleMode.COVER),
+                o.optDouble("cx", 0.0).toFloat(), o.optDouble("cy", 0.0).toFloat(),
+                o.optDouble("cz", 1.0).toFloat(),
+                o.optDouble("fx", 0.0).toFloat(), o.optDouble("fy", 0.0).toFloat(),
+                o.optDouble("fs", 1.0).toFloat(),
+            )
+        }
+    }
+}
+
+data class VideoItem(
+    val id: String,
+    val uri: String,
+    var name: String,
+    var durationMs: Long,
+    /** Display size, rotation already applied. */
+    var width: Int,
+    var height: Int,
+    val placement: Placement = Placement(),
+    /** Per-video wallpaper volume, 0 = muted (default). */
+    var volume: Float = 0f,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id).put("uri", uri).put("name", name).put("dur", durationMs)
+        .put("w", width).put("h", height).put("placement", placement.toJson())
+        .put("vol", volume.toDouble())
+
+    companion object {
+        fun fromJson(o: JSONObject) = VideoItem(
+            o.getString("id"), o.getString("uri"), o.optString("name", "Video"),
+            o.optLong("dur", 0), o.optInt("w", 0), o.optInt("h", 0),
+            Placement.fromJson(o.optJSONObject("placement")),
+            o.optDouble("vol", 0.0).toFloat().coerceIn(0f, 1f),
+        )
+    }
+}
+
+/** A playlist slot. startMin/endMin are minutes of the day; -1 means "any time". */
+data class PlaylistEntry(
+    val videoId: String,
+    var startMin: Int = -1,
+    var endMin: Int = -1,
+) {
+    val hasWindow get() = startMin >= 0 && endMin >= 0
+
+    fun toJson(): JSONObject = JSONObject().put("v", videoId).put("s", startMin).put("e", endMin)
+
+    companion object {
+        fun fromJson(o: JSONObject) = PlaylistEntry(o.getString("v"), o.optInt("s", -1), o.optInt("e", -1))
+    }
+}
+
+class PlaylistSettings {
+    var enabled = false
+    var order = PlayOrder.SORTED
+    var intervalInput = IntervalInput.MINUTES
+    var intervalMs: Long = 5 * 60_000L
+    /** Let a video longer than the interval finish before switching. */
+    var playFull = false
+    /** Only play full when the video is not longer than [limitMs]. */
+    var limitEnabled = false
+    var limitMs: Long = 15 * 60_000L
+    var policy = LongVideoPolicy.SKIP
+    val entries = mutableListOf<PlaylistEntry>()
+    /** The playlist video currently on screen (persisted so it resumes). */
+    var currentId: String? = null
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("enabled", enabled).put("order", order.name).put("input", intervalInput.name)
+        .put("interval", intervalMs).put("full", playFull).put("limitOn", limitEnabled)
+        .put("limit", limitMs).put("policy", policy.name)
+        .put("entries", JSONArray().apply { entries.forEach { put(it.toJson()) } })
+        .put("current", currentId ?: JSONObject.NULL)
+
+    companion object {
+        fun fromJson(o: JSONObject?): PlaylistSettings {
+            val p = PlaylistSettings()
+            if (o == null) return p
+            p.enabled = o.optBoolean("enabled")
+            p.order = enumOr(o.optString("order"), PlayOrder.SORTED)
+            p.intervalInput = enumOr(o.optString("input"), IntervalInput.MINUTES)
+            p.intervalMs = o.optLong("interval", p.intervalMs).coerceAtLeast(MIN_INTERVAL_MS)
+            p.playFull = o.optBoolean("full")
+            p.limitEnabled = o.optBoolean("limitOn")
+            p.limitMs = o.optLong("limit", p.limitMs)
+            p.policy = enumOr(o.optString("policy"), LongVideoPolicy.SKIP)
+            o.optJSONArray("entries")?.let { a ->
+                for (i in 0 until a.length()) p.entries.add(PlaylistEntry.fromJson(a.getJSONObject(i)))
+            }
+            p.currentId = if (o.isNull("current")) null else o.optString("current")
+            return p
+        }
+
+        const val MIN_INTERVAL_MS = 5_000L
+    }
+}
+
+class AppState {
+    val videos = mutableListOf<VideoItem>()
+    /** Video used when the playlist is off. */
+    var activeVideoId: String? = null
+    /** 0 = muted (default). */
+    var volume = 0f
+    var doubleTapNext = false
+    var playlist = PlaylistSettings()
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("videos", JSONArray().apply { videos.forEach { put(it.toJson()) } })
+        .put("active", activeVideoId ?: JSONObject.NULL)
+        .put("volume", volume.toDouble())
+        .put("doubleTap", doubleTapNext)
+        .put("playlist", playlist.toJson())
+
+    companion object {
+        fun fromJson(o: JSONObject): AppState {
+            val s = AppState()
+            o.optJSONArray("videos")?.let { a ->
+                for (i in 0 until a.length()) s.videos.add(VideoItem.fromJson(a.getJSONObject(i)))
+            }
+            s.activeVideoId = if (o.isNull("active")) null else o.optString("active")
+            s.volume = o.optDouble("volume", 0.0).toFloat().coerceIn(0f, 1f)
+            s.doubleTapNext = o.optBoolean("doubleTap")
+            s.playlist = PlaylistSettings.fromJson(o.optJSONObject("playlist"))
+            return s
+        }
+    }
+}

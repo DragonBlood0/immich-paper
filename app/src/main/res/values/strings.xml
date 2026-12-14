@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Video Wallpaper</string>
+    <string name="wallpaper_description">Your own videos as a live wallpaper, with playlists.</string>
+    <string name="shortcut_next">Next wallpaper</string>
+    <string name="shortcut_random">Random wallpaper</string>
+    <string name="tile_next">Next wallpaper</string>
+    <string name="tile_random">Random wallpaper</string>
+</resources>

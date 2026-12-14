@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@drawable/ic_shortcut_next"
+        android:shortcutId="next"
+        android:shortcutShortLabel="@string/shortcut_next">
+        <intent
+            android:action="com.vidwall.app.NEXT"
+            android:targetClass="com.vidwall.app.ui.ActionActivity"
+            android:targetPackage="com.vidwall.app" />
+    </shortcut>
+    <shortcut
+        android:icon="@drawable/ic_shortcut_random"
+        android:shortcutId="random"
+        android:shortcutShortLabel="@string/shortcut_random">
+        <intent
+            android:action="com.vidwall.app.RANDOM"
+            android:targetClass="com.vidwall.app.ui.ActionActivity"
+            android:targetPackage="com.vidwall.app" />
+    </shortcut>
+</shortcuts>

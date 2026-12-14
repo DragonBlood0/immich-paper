@@ -1,0 +1,103 @@
+package com.vidwall.app.playback
+
+import com.vidwall.app.data.Store
+import com.vidwall.app.model.AppState
+import com.vidwall.app.model.LongVideoPolicy
+import com.vidwall.app.model.PlayOrder
+import com.vidwall.app.model.PlaylistEntry
+import com.vidwall.app.model.PlaylistSettings
+import com.vidwall.app.model.VideoItem
+import java.util.Calendar
+
+/** Decides which playlist video comes next and how long it stays. */
+object Scheduler {
+
+    /** How the engine should treat the video currently playing. */
+    enum class Plan {
+        /** Single wallpaper (playlist off): loop forever. */
+        LOOP_FOREVER,
+        /** Switch exactly when the interval elapses (looping if the video is shorter). */
+        SWITCH_AT_INTERVAL,
+        /** Video is shorter than the interval: loop, and once the interval is over finish the current loop. */
+        LOOP_THEN_FINISH,
+        /** Longer than the interval but allowed to play full: play once, then switch. */
+        PLAY_ONCE,
+    }
+
+    private val bag = ArrayDeque<String>()
+
+    fun nowMinute(): Int {
+        val c = Calendar.getInstance()
+        return c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
+    }
+
+    fun inWindow(e: PlaylistEntry, minute: Int): Boolean {
+        if (!e.hasWindow) return true
+        return if (e.startMin <= e.endMin) minute >= e.startMin && minute < e.endMin
+        else minute >= e.startMin || minute < e.endMin // wraps past midnight
+    }
+
+    fun playlistActive(s: AppState): Boolean =
+        s.playlist.enabled && s.playlist.entries.any { Store.video(it.videoId) != null }
+
+    /** True if the "play full only below N minutes" rule says this video gets skipped. */
+    fun tooLong(p: PlaylistSettings, durationMs: Long): Boolean =
+        p.playFull && p.limitEnabled && p.policy == LongVideoPolicy.SKIP &&
+            durationMs > p.intervalMs && durationMs > p.limitMs
+
+    /** Entries allowed right now, by the time-of-day rule. */
+    private fun candidates(s: AppState, minute: Int): List<PlaylistEntry> {
+        val all = s.playlist.entries.filter { Store.video(it.videoId) != null }
+        if (s.playlist.order != PlayOrder.TIME_OF_DAY) return all
+        val timed = all.filter { it.hasWindow && inWindow(it, minute) }
+        if (timed.isNotEmpty()) return timed
+        val anytime = all.filter { !it.hasWindow }
+        return anytime.ifEmpty { all }
+    }
+
+    /** Candidates minus skipped long videos (if everything would be skipped, keep them all). */
+    fun pool(s: AppState, minute: Int = nowMinute()): List<PlaylistEntry> {
+        val c = candidates(s, minute)
+        val ok = c.filter { !tooLong(s.playlist, Store.video(it.videoId)!!.durationMs) }
+        return ok.ifEmpty { c }
+    }
+
+    fun isEligibleNow(s: AppState, id: String, minute: Int = nowMinute()) = pool(s, minute).any { it.videoId == id }
+
+    fun next(s: AppState, currentId: String?, random: Boolean, minute: Int = nowMinute()): String? {
+        val pool = pool(s, minute)
+        if (pool.isEmpty()) return null
+        val ids = pool.map { it.videoId }.distinct()
+        if (random || s.playlist.order == PlayOrder.RANDOM) {
+            if (ids.size == 1) return ids[0]
+            // Shuffle bag: every video plays once before any repeats.
+            repeat(2) {
+                while (bag.isNotEmpty()) {
+                    val id = bag.removeFirst()
+                    if (id in ids && id != currentId) return id
+                }
+                bag.addAll(ids.shuffled())
+            }
+            return ids.filter { it != currentId }.random()
+        }
+        // Sorted / time of day: follow the user's order.
+        val all = s.playlist.entries
+        val cur = all.indexOfFirst { it.videoId == currentId }
+        for (k in 1..all.size) {
+            val e = all[(cur + k).mod(all.size)]
+            if (e.videoId in ids) return e.videoId
+        }
+        return ids.first()
+    }
+
+    fun plan(s: AppState, v: VideoItem): Plan {
+        if (!playlistActive(s)) return Plan.LOOP_FOREVER
+        val p = s.playlist
+        val d = v.durationMs
+        if (!p.playFull || d <= 0) return Plan.SWITCH_AT_INTERVAL
+        if (d <= p.intervalMs) return Plan.LOOP_THEN_FINISH
+        // Over the limit: CUT policy, or SKIP but nothing else was playable.
+        if (p.limitEnabled && d > p.limitMs) return Plan.SWITCH_AT_INTERVAL
+        return Plan.PLAY_ONCE
+    }
+}

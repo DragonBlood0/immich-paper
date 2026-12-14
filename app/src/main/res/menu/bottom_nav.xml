@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/tab_videos" android:icon="@drawable/ic_video" android:title="Videos" />
+    <item android:id="@+id/tab_playlist" android:icon="@drawable/ic_playlist" android:title="Playlist" />
+    <item android:id="@+id/tab_settings" android:icon="@drawable/ic_settings" android:title="Settings" />
+</menu>
