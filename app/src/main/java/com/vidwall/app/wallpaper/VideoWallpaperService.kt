@@ -43,6 +43,8 @@ class VideoWallpaperService : WallpaperService() {
         private var errorStreak = 0
         private var lastMinuteChecked = -1
         private lateinit var gestures: GestureDetector
+        private val power by lazy { getSystemService(POWER_SERVICE) as android.os.PowerManager }
+        private var screenReceiver: android.content.BroadcastReceiver? = null
 
         private val storeListener: () -> Unit = { sync() }
         private val tick = object : Runnable {
@@ -63,6 +65,14 @@ class VideoWallpaperService : WallpaperService() {
                 }
             })
             setTouchEventsEnabled(Store.state.doubleTapNext)
+            screenReceiver = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: android.content.Context, i: android.content.Intent) { updateRunState() }
+            }.also {
+                registerReceiver(it, android.content.IntentFilter().apply {
+                    addAction(android.content.Intent.ACTION_SCREEN_OFF)
+                    addAction(android.content.Intent.ACTION_SCREEN_ON)
+                })
+            }
             renderer = VideoRenderer { s ->
                 decoderSurface = s
                 player?.setSurface(s)
@@ -73,6 +83,14 @@ class VideoWallpaperService : WallpaperService() {
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
             super.onSurfaceChanged(holder, format, width, height)
             renderer?.attachWindow(holder.surface, width, height)
+            // After a rotation the new buffer size can lag behind: draw a still image again once it has settled.
+            main.postDelayed({ renderer?.redraw() }, 150)
+            main.postDelayed({ renderer?.redraw() }, 600)
+        }
+
+        override fun onSurfaceRedrawNeeded(holder: SurfaceHolder) {
+            super.onSurfaceRedrawNeeded(holder)
+            renderer?.redraw()
         }
 
         override fun onSurfaceDestroyed(holder: SurfaceHolder) {
@@ -82,14 +100,35 @@ class VideoWallpaperService : WallpaperService() {
 
         override fun onVisibilityChanged(visible: Boolean) {
             visibleNow = visible
-            main.removeCallbacks(tick)
             if (visible) {
                 sync()
-                if (prepared) runCatching { player?.start() }
-                main.post(tick)
-            } else {
+                // A still image is not redrawn by new frames: draw it again now (and once more after
+                // layout settles), so it is right after rotating or coming back from an app.
+                renderer?.redraw()
+                main.postDelayed({ if (visibleNow) renderer?.redraw() }, 250)
+            }
+            updateRunState()
+        }
+
+        /** The playing playlist keeps running behind apps (muted). */
+        private fun backgroundMode(): Boolean {
+            val s = Store.state
+            return Scheduler.playlistActive(s) && s.activePlaylist()?.background == true
+        }
+
+        /** Should the video be playing right now: visible, or in background mode with the screen on. */
+        private fun shouldPlay() = visibleNow || (backgroundMode() && power.isInteractive)
+
+        /** Start or pause the player, the timer and the sound to match visibility and the background setting. */
+        private fun updateRunState() {
+            main.removeCallbacks(tick)
+            if (visibleNow || backgroundMode()) main.post(tick) // background: the interval keeps counting
+            applyVolume()
+            val p = player ?: return
+            if (!prepared) return
+            runCatching {
                 // pause() on a player that never started is an error (-38): only pause a playing one.
-                if (prepared) runCatching { player?.let { if (it.isPlaying) it.pause() } }
+                if (shouldPlay()) { if (!p.isPlaying) p.start() } else if (p.isPlaying) p.pause()
             }
         }
 
@@ -99,6 +138,8 @@ class VideoWallpaperService : WallpaperService() {
 
         override fun onDestroy() {
             Store.removeListener(storeListener)
+            screenReceiver?.let { runCatching { unregisterReceiver(it) } }
+            screenReceiver = null
             main.removeCallbacksAndMessages(null)
             releasePlayer()
             renderer?.release()
@@ -130,6 +171,7 @@ class VideoWallpaperService : WallpaperService() {
                     plan = newPlan
                     applyLooping()
                 }
+                updateRunState() // the background setting may have changed
                 return
             }
             play(target, newPlan)
@@ -163,7 +205,7 @@ class VideoWallpaperService : WallpaperService() {
                     prepared = true
                     errorStreak = 0
                     if (v.durationMs <= 0 && it.duration > 0) v.durationMs = it.duration.toLong()
-                    if (visibleNow) it.start()
+                    if (shouldPlay()) it.start()
                 }
                 mp.setOnVideoSizeChangedListener { m, w, h ->
                     if (player === m && v.width <= 0 && w > 0 && h > 0) renderer?.setVideoSize(w, h)
@@ -182,7 +224,7 @@ class VideoWallpaperService : WallpaperService() {
         }
 
         private fun applyVolume() {
-            val vol = current?.volume ?: 0f
+            val vol = if (visibleNow) current?.volume ?: 0f else 0f // muted while hidden (background mode)
             runCatching { player?.setVolume(vol, vol) }
         }
 
@@ -250,7 +292,7 @@ class VideoWallpaperService : WallpaperService() {
                     sync()
                 } else {
                     applyLooping()
-                    if (prepared && !p.isPlaying && visibleNow) { p.seekTo(0); p.start() }
+                    if (prepared && !p.isPlaying && shouldPlay()) { p.seekTo(0); p.start() }
                 }
             }
             // A different video is picked up by the Store listener -> sync().

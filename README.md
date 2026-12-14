@@ -84,6 +84,7 @@ Your own files: **Videos** or **Images** tab → **Add videos / Add images** →
   - on/off, order **Sorted** / **Random** (shuffle, no repeats until all played) / **Time of day**;
   - change interval as **minutes** or **exact h : m : s**;
   - **Play the full video before switching**, optionally **only if not longer than N minutes**: longer videos are **skipped** or **cut at the interval**;
+  - **Keep playing in the background**: the playlist keeps running (muted) while you're in an app, so it changes on time; sound comes back on the home screen. With the screen off the video pauses but the time keeps counting;
   - **Delete playlist** (at the bottom; the videos and images stay).
 - **Home screen widget** (resizable): playlist name, item name and thumbnail, mute/unmute, previous, next; at 4×2 also volume −/+ and the volume level. Its layout adapts as you resize it. Tap the text to open the playlist.
   - **Widget appearance** (Settings tab, or long-press the widget → pencil): colour background with any colour and opacity, or a **blurred copy of the playing video** with tint colour/strength and blur amount; text and icons Auto/Light/Dark. Live preview.

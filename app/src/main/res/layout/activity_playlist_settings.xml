@@ -159,6 +159,22 @@
 
             <TextView
                 style="@style/SectionTitle"
+                android:text="While you use other apps" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/backgroundSwitch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Keep playing in the background" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="The playlist keeps running while you're in an app, muted, so it changes on time. Sound comes back when you return to the home screen. While the screen is off the video pauses, but the time keeps counting. Uses more battery."
+                android:textAppearance="?attr/textAppearanceBodySmall" />
+
+            <TextView
+                style="@style/SectionTitle"
                 android:text="Long videos" />
 
             <com.google.android.material.materialswitch.MaterialSwitch

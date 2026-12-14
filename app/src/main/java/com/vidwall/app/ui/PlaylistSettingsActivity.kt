@@ -54,6 +54,7 @@ class PlaylistSettingsActivity : AppCompatActivity() {
     private lateinit var secsEdit: EditText
     private lateinit var intervalSummary: TextView
     private lateinit var playFullSwitch: MaterialSwitch
+    private lateinit var backgroundSwitch: MaterialSwitch
     private lateinit var limitGroup: View
     private lateinit var limitSwitch: MaterialSwitch
     private lateinit var limitEdit: EditText
@@ -84,6 +85,7 @@ class PlaylistSettingsActivity : AppCompatActivity() {
         secsEdit = findViewById(R.id.secsEdit)
         intervalSummary = findViewById(R.id.intervalSummary)
         playFullSwitch = findViewById(R.id.playFullSwitch)
+        backgroundSwitch = findViewById(R.id.backgroundSwitch)
         limitGroup = findViewById(R.id.limitGroup)
         limitSwitch = findViewById(R.id.limitSwitch)
         limitEdit = findViewById(R.id.limitEdit)
@@ -133,6 +135,7 @@ class PlaylistSettingsActivity : AppCompatActivity() {
         minsEdit.setText(((totalSec % 3600) / 60).toString())
         secsEdit.setText((totalSec % 60).toString())
         playFullSwitch.isChecked = p.playFull
+        backgroundSwitch.isChecked = p.background
         limitSwitch.isChecked = p.limitEnabled
         limitEdit.setText(trimNum(p.limitMs / 60_000.0))
         policyGroup.check(if (p.policy == LongVideoPolicy.SKIP) R.id.policySkip else R.id.policyCut)
@@ -186,6 +189,10 @@ class PlaylistSettingsActivity : AppCompatActivity() {
         hoursEdit.doAfterTextChanged { exactWatcher() }
         minsEdit.doAfterTextChanged { exactWatcher() }
         secsEdit.doAfterTextChanged { exactWatcher() }
+        backgroundSwitch.setOnCheckedChangeListener { _, c ->
+            if (loading) return@setOnCheckedChangeListener
+            p.background = c; save()
+        }
         playFullSwitch.setOnCheckedChangeListener { _, c ->
             if (loading) return@setOnCheckedChangeListener
             p.playFull = c; save()

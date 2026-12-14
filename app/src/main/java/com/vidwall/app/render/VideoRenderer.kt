@@ -152,6 +152,11 @@ class VideoRenderer(private val onDecoderSurface: (Surface) -> Unit) : SurfaceTe
         }
     }
 
+    /** Draw the current frame or image again (e.g. after rotation or when the wallpaper becomes visible). */
+    fun redraw() {
+        gl.post { draw() }
+    }
+
     fun clear() {
         gl.post { hasFrame = false; imageMode = false; pending = null; draw() }
     }

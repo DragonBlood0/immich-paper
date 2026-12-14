@@ -122,6 +122,8 @@ class PlaylistSettings(
     var intervalMs: Long = 5 * 60_000L
     /** Let a video longer than the interval finish before switching. */
     var playFull = false
+    /** Keep playing (muted) and changing on time while the wallpaper is hidden behind apps. */
+    var background = false
     /** Only play full when the video is not longer than [limitMs]. */
     var limitEnabled = false
     var limitMs: Long = 15 * 60_000L
@@ -133,7 +135,7 @@ class PlaylistSettings(
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name).put("order", order.name).put("input", intervalInput.name)
         .put("interval", intervalMs).put("full", playFull).put("limitOn", limitEnabled)
-        .put("limit", limitMs).put("policy", policy.name)
+        .put("limit", limitMs).put("policy", policy.name).put("bg", background)
         .put("entries", JSONArray().apply { entries.forEach { put(it.toJson()) } })
         .put("current", currentId ?: JSONObject.NULL)
 
@@ -148,6 +150,7 @@ class PlaylistSettings(
             p.intervalInput = enumOr(o.optString("input"), IntervalInput.MINUTES)
             p.intervalMs = o.optLong("interval", p.intervalMs).coerceAtLeast(MIN_INTERVAL_MS)
             p.playFull = o.optBoolean("full")
+            p.background = o.optBoolean("bg")
             p.limitEnabled = o.optBoolean("limitOn")
             p.limitMs = o.optLong("limit", p.limitMs)
             p.policy = enumOr(o.optString("policy"), LongVideoPolicy.SKIP)
