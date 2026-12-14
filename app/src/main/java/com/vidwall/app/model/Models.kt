@@ -162,12 +162,19 @@ class PlaylistSettings(
     }
 }
 
+const val PICK_ASK = 0
+const val PICK_GALLERY = 1
+const val PICK_FILES = 2
+val PICKER_NAMES = listOf("Ask every time", "Gallery", "Files")
+
 class AppState {
     val videos = mutableListOf<VideoItem>()
     /** Video used when the playlist is off. */
     var activeVideoId: String? = null
     /** 0 = muted (default). */
     var doubleTapNext = false
+    /** How "Add videos / images" picks files: [PICK_ASK], [PICK_GALLERY] or [PICK_FILES]. */
+    var picker = PICK_ASK
     val playlists = mutableListOf<PlaylistSettings>()
     /** The playlist driving the wallpaper; null = single video ([activeVideoId]). */
     var activePlaylistId: String? = null
@@ -179,6 +186,7 @@ class AppState {
         .put("videos", JSONArray().apply { videos.forEach { put(it.toJson()) } })
         .put("active", activeVideoId ?: JSONObject.NULL)
         .put("doubleTap", doubleTapNext)
+        .put("picker", picker)
         .put("playlists", JSONArray().apply { playlists.forEach { put(it.toJson()) } })
         .put("activePlaylist", activePlaylistId ?: JSONObject.NULL)
 
@@ -190,6 +198,7 @@ class AppState {
             }
             s.activeVideoId = if (o.isNull("active")) null else o.optString("active")
             s.doubleTapNext = o.optBoolean("doubleTap")
+            s.picker = o.optInt("picker", PICK_ASK).coerceIn(PICK_ASK, PICK_FILES)
             val arr = o.optJSONArray("playlists")
             if (arr != null) {
                 for (i in 0 until arr.length()) s.playlists.add(PlaylistSettings.fromJson(arr.getJSONObject(i)))

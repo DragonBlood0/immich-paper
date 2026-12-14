@@ -1,5 +1,10 @@
 package com.vidwall.app.ui
 
+import androidx.activity.result.PickVisualMediaRequest
+import com.vidwall.app.model.PICK_ASK
+import com.vidwall.app.model.PICK_GALLERY
+import com.vidwall.app.model.PICK_FILES
+import com.vidwall.app.model.PICKER_NAMES
 import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Intent
@@ -82,6 +87,55 @@ class MainActivity : AppCompatActivity() {
     private val imagePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) addMedia(uris, images = true)
     }
+    // Android's photo picker (gallery view). Its links can be kept, so the wallpaper still works after a restart.
+    private val galleryVideoPicker = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(100)) { uris ->
+        if (uris.isNotEmpty()) addMedia(uris, images = false)
+    }
+    private val galleryImagePicker = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(100)) { uris ->
+        if (uris.isNotEmpty()) addMedia(uris, images = true)
+    }
+
+    private fun openPicker(images: Boolean, how: Int) {
+        val type = if (images) ActivityResultContracts.PickVisualMedia.ImageOnly else ActivityResultContracts.PickVisualMedia.VideoOnly
+        try {
+            when (how) {
+                PICK_GALLERY -> (if (images) galleryImagePicker else galleryVideoPicker).launch(PickVisualMediaRequest(type))
+                else -> if (images) imagePicker.launch(arrayOf("image/*")) else videoPicker.launch(arrayOf("video/*"))
+            }
+        } catch (e: android.content.ActivityNotFoundException) {
+            Toast.makeText(this, "No app on this phone can open that. Try the other option.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** "Add videos / images": ask Gallery or Files, unless a default is set in Settings. */
+    private fun addMediaClicked(images: Boolean) {
+        val pref = Store.state.picker
+        if (pref != PICK_ASK) { openPicker(images, pref); return }
+        val remember = com.google.android.material.checkbox.MaterialCheckBox(this).apply { text = "Always use this (change in Settings)" }
+        val box = android.widget.FrameLayout(this).apply {
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, 0, pad, 0)
+            addView(remember)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(if (images) "Add images from" else "Add videos from")
+            .setItems(arrayOf(
+                "Gallery: your ${if (images) "photos" else "videos"}, by album",
+                "Files: browse folders, SD card, cloud",
+            )) { _, which ->
+                val how = if (which == 0) PICK_GALLERY else PICK_FILES
+                if (remember.isChecked) { Store.state.picker = how; Store.save(); refreshPickerSetting() }
+                openPicker(images, how)
+            }
+            .setView(box)
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun refreshPickerSetting() {
+        findViewById<com.google.android.material.button.MaterialButton>(R.id.pickerBtn).text =
+            "Open with: ${PICKER_NAMES[Store.state.picker]}"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -137,6 +191,15 @@ class MainActivity : AppCompatActivity() {
         doubleTap = findViewById(R.id.doubleTapSwitch)
         applyBtn.setOnClickListener { applyLiveWallpaper() }
         findViewById<View>(R.id.widgetStyleBtn).setOnClickListener { startActivity(Intent(this, WidgetStyleActivity::class.java)) }
+        findViewById<View>(R.id.pickerBtn).setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Add videos and images with")
+                .setSingleChoiceItems(PICKER_NAMES.toTypedArray(), Store.state.picker) { d, which ->
+                    Store.state.picker = which; Store.save(); refreshPickerSetting(); d.dismiss()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
         findViewById<View>(R.id.immichSettingsBtn).setOnClickListener { startActivity(Intent(this, ImmichSettingsActivity::class.java)) }
         doubleTap.setOnCheckedChangeListener { _, checked ->
             if (Store.state.doubleTapNext != checked) {
@@ -296,6 +359,7 @@ class MainActivity : AppCompatActivity() {
         status.text = if (on) "Immich Paper is your current live wallpaper." else "Immich Paper is not your live wallpaper yet."
         applyBtn.text = if (on) "Open wallpaper picker again" else "Set live wallpaper"
         doubleTap.isChecked = s.doubleTapNext
+        refreshPickerSetting()
         val icfg = ImmichConfig.load(this)
         findViewById<TextView>(R.id.immichSettingsText).text =
             if (icfg.configured) "Connected to ${runCatching { Uri.parse(icfg.base).host }.getOrNull() ?: icfg.base}. Server, API key, download quality, filters and hidden albums for the Immich tab."
@@ -387,7 +451,7 @@ class MainActivity : AppCompatActivity() {
                 empty.text = "No images yet.\nTap “Add images” to pick photos or pictures from your device."
             }
             fab.setOnClickListener {
-                if (images) imagePicker.launch(arrayOf("image/*")) else videoPicker.launch(arrayOf("video/*"))
+                addMediaClicked(images)
             }
         }
 

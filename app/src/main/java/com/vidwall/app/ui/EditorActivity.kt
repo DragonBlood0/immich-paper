@@ -76,6 +76,7 @@ class EditorActivity : AppCompatActivity() {
     /** Not downloaded yet: nothing is saved until Apply / Playlists downloads it. */
     private var remote = false
     private lateinit var heartBtn: ImageButton
+    private lateinit var downloadBtn: ImageButton
 
     private val modeButtons = mapOf(
         R.id.modeFill to ScaleMode.FILL,
@@ -127,6 +128,18 @@ class EditorActivity : AppCompatActivity() {
         asset?.let { a ->
             heartBtn.visibility = View.VISIBLE
             heartBtn.setOnClickListener { toggleImmichFavorite(this, a) { updateStatus() } }
+        }
+        downloadBtn = findViewById(R.id.downloadBtn)
+        downloadBtn.setOnClickListener {
+            val a = asset
+            when {
+                !remote -> Toast.makeText(this, "Already downloaded: it's on your phone", Toast.LENGTH_SHORT).show()
+                a == null -> {}
+                ImmichDownloads.job(a.id) != null -> ImmichDownloads.cancel(a.id)
+                else -> download {
+                    if (!isDestroyed) Toast.makeText(this, "Downloaded: now in your ${if (video.image) "Images" else "Videos"} tab", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
         if (video.image) findViewById<View>(R.id.volumeRow).visibility = View.GONE
 
@@ -304,6 +317,11 @@ class EditorActivity : AppCompatActivity() {
             heartBtn.setImageResource(if (it.favorite) R.drawable.ic_heart_filled else R.drawable.ic_heart)
             heartBtn.contentDescription = if (it.favorite) "Unfavorite in Immich" else "Favorite in Immich"
         }
+        // Download button: download (cancel while downloading); a check mark once it is on the phone.
+        val downloading = asset?.let { ImmichDownloads.job(it.id) != null } == true
+        downloadBtn.visibility = if (remote || video.immichId != null) View.VISIBLE else View.GONE
+        downloadBtn.setImageResource(when { !remote -> R.drawable.ic_done; downloading -> R.drawable.ic_close; else -> R.drawable.ic_download })
+        downloadBtn.contentDescription = when { !remote -> "Downloaded"; downloading -> "Cancel download"; else -> "Download to phone" }
         if (remote) {
             val a = asset ?: return
             val progress = downloadProgress(a)
@@ -312,7 +330,7 @@ class EditorActivity : AppCompatActivity() {
             subtitle.text = listOfNotNull(
                 if (video.image) (if (a.kind == "gif") "GIF (shown still)" else "Image") else formatDuration(video.durationMs),
                 if (video.width > 0) "${video.width}×${video.height}" else null,
-                if (progress != null) "downloading" else "in Immich",
+                if (progress != null) "downloading" else "not downloaded",
             ).joinToString("  ·  ")
             return
         }
@@ -327,6 +345,7 @@ class EditorActivity : AppCompatActivity() {
             if (video.width > 0) "${video.width}×${video.height}" else null,
             if (isCurrent) "current wallpaper" else null,
             if (inPlaylist) "in $inPlaylists playlist${if (inPlaylists == 1) "" else "s"}" else null,
+            if (video.immichId != null && !isCurrent && !inPlaylist) "downloaded" else null,
         ).joinToString("  ·  ")
     }
 

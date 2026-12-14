@@ -61,7 +61,7 @@ class PlaylistDetailActivity : AppCompatActivity() {
         toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 R.id.action_rename -> askPlaylistName(this, "Rename playlist", p.name) { p.name = it; Store.save() }
-                R.id.action_delete -> confirmDelete()
+                R.id.action_settings -> startActivity(Intent(this, PlaylistSettingsActivity::class.java).putExtra(PlaylistSettingsActivity.EXTRA_ID, p.id))
             }
             true
         }
@@ -102,6 +102,7 @@ class PlaylistDetailActivity : AppCompatActivity() {
         super.onStart()
         if (!::p.isInitialized) return
         Store.addListener(listener)
+        if (Store.state.playlist(p.id) == null) { finish(); return } // deleted from its settings page
         onStoreChanged()
     }
 
@@ -118,21 +119,6 @@ class PlaylistDetailActivity : AppCompatActivity() {
     private fun isPlaying(): Boolean {
         val s = Store.state
         return s.activePlaylistId == p.id && Scheduler.playlistActive(s)
-    }
-
-    private fun confirmDelete() {
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Delete “${p.name}”?")
-            .setMessage("Only the playlist is deleted. The videos stay in the app and on your device.")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Delete") { _, _ ->
-                val s = Store.state
-                s.playlists.removeAll { it.id == p.id }
-                if (s.activePlaylistId == p.id) s.activePlaylistId = null
-                Store.save()
-                finish()
-            }
-            .show()
     }
 
     private fun showAddDialog() {

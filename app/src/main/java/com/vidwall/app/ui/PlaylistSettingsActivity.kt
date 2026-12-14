@@ -91,6 +91,22 @@ class PlaylistSettingsActivity : AppCompatActivity() {
         rulesSummary = findViewById(R.id.rulesSummary)
         loadIntoViews()
         wireListeners()
+        findViewById<View>(R.id.deletePlaylistBtn).setOnClickListener { confirmDelete() }
+    }
+
+    private fun confirmDelete() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Delete “${p.name}”?")
+            .setMessage("Only the playlist is deleted. Its videos and images stay in the app and on your device.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ ->
+                val s = Store.state
+                s.playlists.removeAll { it.id == p.id }
+                if (s.activePlaylistId == p.id) s.activePlaylistId = null
+                Store.save()
+                finish()
+            }
+            .show()
     }
 
     private fun save() {

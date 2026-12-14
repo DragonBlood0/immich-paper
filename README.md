@@ -1,34 +1,101 @@
-# Immich Paper (Android)
+<p align="center"><img src="docs/icon.png" width="128" alt="Immich Paper icon"></p>
 
-Live wallpaper app (formerly Video Wallpaper): your own videos, images and Immich photos as the wallpaper, with scale modes, positioning, volume and multiple playlists.
+# Immich Paper
+
+**Your Immich library as your Android wallpaper.** Browse and search the photos and videos on your own [Immich](https://immich.app) server, and set any of them as a live wallpaper, or mix them into playlists that change the wallpaper on a schedule. Your own videos and pictures from the phone work too.
+
+- **Immich**: smart search ("snowy forest at dawn"), albums, favorites, colour / resolution / aspect-ratio filters, random wallpaper.
+- **Live wallpaper**: videos play as the wallpaper with sound control; photos and videos can be cropped, zoomed and moved.
+- **Playlists**: change the wallpaper every N minutes, at exact times, or by time of day; in order or shuffled.
+- **Home screen widget** with previous / next and volume.
+
+Immich Paper is an independent app. It is not made by or affiliated with the Immich project.
+
+## Install
+
+1. Open the [Releases](https://github.com/DragonBlood0/immich-paper/releases) page and download the newest `ImmichPaper-vX.Y.apk` on your phone.
+2. Open it. Android asks once to allow installing apps from your browser or file manager: allow it, then tap **Install**.
+3. Open **Immich Paper**. New versions install over the old one and keep your library, playlists and settings.
+
+Needs Android 8.0 or newer.
+
+## Connect to your Immich server
+
+### 1. Create an Immich API key
+
+1. Open your Immich server in a browser and sign in.
+2. Click your profile picture (top right) → **Account Settings**.
+3. Open **API Keys** and click **New API Key**.
+4. Give it a name (e.g. `Immich Paper`) and tick these permissions:
+
+   | Permission | Needed for |
+   |---|---|
+   | `asset.read` | searching (smart, file name, recent, random) and photo details |
+   | `asset.view` | thumbnails, previews and streaming videos |
+   | `asset.download` | downloading a photo or video to the phone to use as wallpaper |
+   | `album.read` | the album list, searching inside an album, hiding albums |
+   | `user.read` | showing your name after **Test connection** (optional) |
+   | `asset.update` | the heart button that favorites photos in Immich (optional) |
+
+   Nothing else is needed; the app never deletes or uploads anything on the server.
+5. Click **Create** and **copy the key now**: Immich shows it only once. (Lost it? Delete it and make a new one.)
+
+   Tip: create the key on the phone's browser, or send it to yourself in a way you trust, so you can paste it instead of typing it.
+
+### 2. Enter the server and key in the app
+
+1. In Immich Paper, open **Settings → Immich settings** (or tap **Connect to Immich** in the Immich tab).
+2. **Server URL**: the address you open Immich at, for example `https://photos.example.com` or `http://192.168.1.20:2283` (with or without a trailing `/api`). A home-network address only works while the phone is on that network.
+3. **API key**: paste the key from step 1.
+4. Only if your server uses a self-signed HTTPS certificate: switch on **Allow self-signed certificates**.
+5. Tap **Test connection**: ✓ with your name and Immich version means you're done; otherwise it says what went wrong (wrong address, key not accepted, missing permission).
+
+The key is stored only on the phone, in the app's private storage, and is left out of Android backups.
+
+## Using it
+
+1. **Immich** tab: type a search and press Enter, or use the chips (Recent, Favorites, Images / Videos, Colour, Resolution, Aspect, Sort).
+2. **Tap** a photo or video: it opens full screen. Pick **Fill**, **Fit**, **Cover** or **Free**, drag and pinch to frame it, set the volume for videos.
+3. **Apply** sets it as the wallpaper (it is downloaded first). The first time, Android asks you to confirm the live wallpaper: choose **Home screen** or **Home and lock screens**.
+4. Optional: **+ Playlist** adds it to a playlist. In the **Playlist** tab, open the playlist, set how often it changes (gear), and press **Play**.
+
+Your own files: **Videos** or **Images** tab → **Add videos / Add images** → choose **Gallery** or **Files** (you can set a default in Settings).
 
 ## Features
 
-- **Five tabs**: **Videos**, **Images** (your library), **Immich** (your Immich server), **Playlist** (all your playlists), **Settings**. A now-playing bar with **Previous** / **Next** and a **gear** (settings of the playing playlist) sits above the tabs; tapping it opens the playing playlist (or the video, when no playlist plays).
-- **Tap a video** → full-screen preview that plays it, with that video's own settings:
-  - scale mode **Fill** (stretch), **Fit** (whole video), **Cover** (crop to fill; drag to choose the visible part, pinch to zoom), **Free** (drag anywhere, pinch to resize);
-  - its own **volume** (default **muted**); default mode is **Cover**;
-  - Apply as wallpaper, add to playlists, remove from app. Tap the video to hide the controls. Changes save when you leave.
-- **Home screen widget** (resizable): playlist name, video name and thumbnail, mute/unmute, previous, next; at 4×2 also volume −/+ and the volume level. Its layout adapts as you resize it (buttons only → one row → stacked → large). Tap the text to open the playlist.
-  - **Widget appearance** (Settings tab, or long-press the widget → pencil): colour background with any colour and opacity, or a **blurred copy of the playing video** with tint colour/strength and blur amount; text and icons Auto/Light/Dark. Live preview.
-- **Images** work like videos: tap one for the same preview (Fill / Fit / Cover / Free, drag and pinch; no volume), apply it, or add it to playlists next to videos. In a playlist an image stays for the playlist's interval, then the next item plays. Phone photos are shown upright (EXIF rotation).
-- **Immich** tab: browse your own [Immich](https://immich.app) photo library (same features as the Immich Wallpapers plugin for Noctalia, made for the phone):
-  - **Connect** with the server URL and an API key (Immich → Account Settings → API Keys: `asset.read`, `asset.view`, `asset.download`, `album.read`; optional `asset.update` for the heart and `user.read` for your name). **Test connection** shows your name and the Immich version; self-signed certificates can be allowed. The key stays in the app's private storage and is left out of backups.
-  - **Search modes**: Smart search (“snowy forest at dawn”), File name, Album, Recent, Random. Typing a query switches to Smart search.
-  - **Filters**: Favorites (Immich favorites), type (All / Images / Videos; starts on Images), colour (12 families from each photo's thumbhash), resolution (HD … 5K or *my screen*; at least / exactly / at most, compared regardless of orientation), aspect ratio (9:16, 16:9, 16:10, 21:9, 32:9, 3:2, 4:3, 1:1 or *same as my screen*). Filters scan up to 8 server pages per batch; **Load more** scans further.
+- **Tabs**: **Videos**, **Images** (your library), **Immich** (your server), **Playlist**, **Settings**. A now-playing bar with **Previous** / **Next** and a **gear** (settings of the playing playlist) sits above the tabs; tapping it opens the playing playlist (or the item, when no playlist plays).
+- **Preview and editor** (tap any video or image, in any tab), with that item's own settings:
+  - scale mode **Fill** (stretch), **Fit** (whole picture), **Cover** (crop to fill; drag to choose the visible part, pinch to zoom), **Free** (drag anywhere, pinch to resize);
+  - its own **volume** for videos (default **muted**); default mode is **Cover**;
+  - **Apply** as wallpaper, add to playlists, remove from app. Tap the picture to hide the controls. Changes save when you leave.
+- **Immich** tab:
+  - **Search modes**: Smart search (Immich's AI search), File name, Album, Recent, Random. Typing a query switches to Smart search.
+  - **Filters**: Favorites (Immich favorites), type (All / Images / Videos), colour (12 families from each photo's thumbhash), resolution (HD … 5K or *my screen*; at least / exactly / at most, compared regardless of orientation), aspect ratio (9:16, 16:9, 16:10, 21:9, 32:9, 3:2, 4:3, 1:1 or *same as my screen*). Filters scan up to 8 server pages per batch; **Load more** scans further.
   - **Sort**: Default, Colour (rainbow, greys last), Aspect ratio, Resolution, plus reverse.
-  - **Tiles**: heart (favorite in Immich; unfavoriting asks first), download button with live progress (tap again to cancel), ✓ when the item is on the phone, video length / GIF mark.
-  - **Tap** a tile for the same preview as the Videos / Images tabs (Fill / Fit / Cover / Free, drag and pinch, volume, Playlists, Apply) plus the Immich heart. Items not on the phone yet are previewed from Immich (videos stream, muted, through a local relay that adds the API key); **Apply** or **Playlists** downloads them first and keeps the settings you chose. **Hold** to select: Download, Add to playlists.
+  - **Tiles**: heart (favorite in Immich; unfavoriting asks first), download button with live progress (tap again to cancel), ✓ **On phone** once downloaded, video length / GIF mark.
+  - **Preview**: items not on the phone yet are shown straight from Immich (videos stream, muted, through a local relay that adds the API key). The top bar has a **download** button (✓ once it's on the phone; tap while downloading to cancel) and the Immich **heart**; the subtitle says *not downloaded* / *downloading* / *downloaded*. **Apply** or **+ Playlist** downloads it first and keeps the settings you chose.
+  - **Hold** to select: Download, Add to playlists, Select all.
   - Downloads become normal items in the Images / Videos tabs (marked *Immich*), so they work with the editor, playlists and the widget. Removing one deletes the phone copy only, never the photo in Immich. Several downloads run at once and keep going when you leave the screen.
-  - **Dice** button: a random photo (current filters) as the wallpaper. **Settings tab → Immich settings** (connection, image quality original / full-size JPEG / preview, orientation, minimum width, results per page, hide albums everywhere, About).
+  - **Dice** button: a random photo (current filters) as the wallpaper.
+  - **Settings → Immich settings**: connection and Test connection, download quality (original / full-size JPEG / preview), orientation, minimum width, results per page, albums to hide everywhere, About.
+- **Videos / Images** tabs: your own files. **Add** asks **Gallery** (Android's photo picker, including Google Photos where available) or **Files** (folders, SD card, cloud storage); a default can be set in **Settings → Adding videos and images**. In a playlist an image stays for the playlist's interval, then the next item plays. Phone photos are shown upright (EXIF rotation).
 - **Hold a video or image** → select mode: select more, **Select all**, **Add to playlists** (pick existing ones or make a new one), **Remove from app** (files on the device are never deleted).
-- **Playlist** tab: list of playlists with a **New playlist** button and a play/stop button per row. Tap one to open it: cover, name, length, **Play**, **Shuffle**, add videos, rename/delete, and its videos top to bottom (tap one to play from there, double-tap to edit it, drag or ↑/↓ to reorder, time ranges in time-of-day mode). The **gear** opens that playlist's settings:
+- **Playlist** tab: list of playlists with a **New playlist** button and a play/stop button per row. Tap one to open it: cover, name, length, **Play**, **Shuffle**, add items, rename, and its items top to bottom (tap one to play from there, double-tap to edit it, drag or ↑/↓ to reorder, time ranges in time-of-day mode). The **gear** opens that playlist's settings:
   - on/off, order **Sorted** / **Random** (shuffle, no repeats until all played) / **Time of day**;
   - change interval as **minutes** or **exact h : m : s**;
-  - **Play the full video before switching**, optionally **only if not longer than N minutes** — longer videos are **skipped** or **cut at the interval**.
-- Skip also via launcher-icon long-press shortcuts, two Quick Settings tiles, and optional **double-tap on the home screen** (Settings tab).
+  - **Play the full video before switching**, optionally **only if not longer than N minutes**: longer videos are **skipped** or **cut at the interval**;
+  - **Delete playlist** (at the bottom; the videos and images stay).
+- **Home screen widget** (resizable): playlist name, item name and thumbnail, mute/unmute, previous, next; at 4×2 also volume −/+ and the volume level. Its layout adapts as you resize it. Tap the text to open the playlist.
+  - **Widget appearance** (Settings tab, or long-press the widget → pencil): colour background with any colour and opacity, or a **blurred copy of the playing video** with tint colour/strength and blur amount; text and icons Auto/Light/Dark. Live preview.
+- Skip also via launcher-icon long-press shortcuts (Next / Random wallpaper), two Quick Settings tiles, and optional **double-tap on the home screen** (Settings tab).
 
-Videos are drawn with OpenGL, so the preview shows exactly what the wallpaper shows. The app keeps read access to the files you pick; it never copies, modifies or deletes them.
+Videos and images are drawn with OpenGL, so the preview shows exactly what the wallpaper shows.
+
+## Privacy
+
+- The app talks only to the Immich server you enter. No analytics, no other servers.
+- Files you add from the phone are read in place; the app never copies, modifies or deletes them.
+- Immich downloads are kept in the app's private storage (`Settings → Immich settings` shows how much space they use) and are deleted when you remove them from the app.
 
 ## Build
 
@@ -49,12 +116,6 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 
 The APK is `app/build/outputs/apk/release/app-release.apk` (signed with the local debug key, so it installs by sideloading). Install with `adb install -r app/build/outputs/apk/release/app-release.apk` or copy it to the phone.
 
-## Using it
-
-1. **Videos** tab → **Add videos**.
-2. Tap a video → choose the mode, position and volume → **Apply**.
-3. Optional: hold videos → **Add to playlists** → **New playlist…**; open it in the **Playlist** tab and press **Play**.
-
 ## Code map
 
 - `wallpaper/VideoWallpaperService.kt` — the live wallpaper engine (MediaPlayer + timing rules)
@@ -62,4 +123,5 @@ The APK is `app/build/outputs/apk/release/app-release.apk` (signed with the loca
 - `playback/Scheduler.kt` — playlist order, time-of-day, full-play/skip rules
 - `playback/Controller.kt` — next/random actions shared by app, shortcuts, tiles
 - `ui/` — tabs (`MainActivity`, `PlaylistPage`), playlist screen (`PlaylistDetailActivity`), per-video preview (`EditorActivity`), `PlaylistSettingsActivity`, shortcut activity
+- `immich/` — Immich API client, thumbnails, downloads, streaming relay; `ui/ImmichPage.kt`, `ui/ImmichSettingsActivity.kt`
 - `data/Store.kt`, `model/Models.kt` — saved state (JSON)

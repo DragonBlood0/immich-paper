@@ -70,16 +70,29 @@ object VideoProbe {
     /** Read name and display size of an image. Runs on a background thread. */
     fun probeImage(ctx: Context, uri: Uri): VideoItem? {
         val (w, h) = com.vidwall.app.render.ImageLoader.size(ctx, uri) ?: return null
-        return VideoItem(UUID.randomUUID().toString(), uri.toString(), displayName(ctx, uri), 0L, w, h, image = true)
+        return VideoItem(UUID.randomUUID().toString(), uri.toString(), displayName(ctx, uri, image = true), 0L, w, h, image = true)
     }
 
-    private fun displayName(ctx: Context, uri: Uri): String {
+    private fun displayName(ctx: Context, uri: Uri, image: Boolean = false): String {
+        var name: String? = null
         runCatching {
             ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                if (c.moveToFirst()) return c.getString(0).substringBeforeLast('.')
+                if (c.moveToFirst()) name = c.getString(0)?.substringBeforeLast('.')
             }
         }
-        return uri.lastPathSegment ?: "Video"
+        // Android's photo picker hides real file names (it gives a number): name it by when it was taken.
+        if (uri.toString().contains("/picker") && (name == null || name!!.all { it.isDigit() })) {
+            runCatching {
+                ctx.contentResolver.query(uri, arrayOf(android.provider.MediaStore.MediaColumns.DATE_TAKEN), null, null, null)?.use { c ->
+                    if (c.moveToFirst() && !c.isNull(0) && c.getLong(0) > 0) {
+                        val fmt = java.text.SimpleDateFormat("MMM d, yyyy HH:mm", java.util.Locale.getDefault())
+                        return "${if (image) "Photo" else "Video"} · ${fmt.format(java.util.Date(c.getLong(0)))}"
+                    }
+                }
+            }
+            return "${if (image) "Photo" else "Video"} ${name ?: ""}".trim()
+        }
+        return name ?: uri.lastPathSegment ?: "Video"
     }
 }
 

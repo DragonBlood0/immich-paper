@@ -56,6 +56,16 @@
         </LinearLayout>
 
         <ImageButton
+            android:id="@+id/downloadBtn"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Download to phone"
+            android:src="@drawable/ic_download"
+            android:visibility="gone"
+            app:tint="#FFF" />
+
+        <ImageButton
             android:id="@+id/heartBtn"
             android:layout_width="48dp"
             android:layout_height="48dp"
