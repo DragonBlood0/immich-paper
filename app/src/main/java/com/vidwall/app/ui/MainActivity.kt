@@ -294,7 +294,7 @@ class MainActivity : AppCompatActivity() {
         if (cur != null) Thumbs.load(nowThumb, cur) else nowThumb.setImageDrawable(null)
 
         // settings
-        status.text = if (on) "Video Wallpaper is your current live wallpaper." else "Video Wallpaper is not your live wallpaper yet."
+        status.text = if (on) "Immich Paper is your current live wallpaper." else "Immich Paper is not your live wallpaper yet."
         applyBtn.text = if (on) "Open wallpaper picker again" else "Set live wallpaper"
         doubleTap.isChecked = s.doubleTapNext
 

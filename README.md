@@ -1,6 +1,6 @@
-# Video Wallpaper (Android)
+# Immich Paper (Android)
 
-Live wallpaper app: your own videos and images as the wallpaper, with scale modes, positioning, volume and multiple playlists.
+Live wallpaper app (formerly Video Wallpaper): your own videos, images and Immich photos as the wallpaper, with scale modes, positioning, volume and multiple playlists.
 
 ## Features
 

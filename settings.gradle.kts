@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "VideoWallpaper"
+rootProject.name = "immich-paper"
 include(":app")

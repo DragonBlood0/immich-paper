@@ -150,7 +150,7 @@ class ImmichSettingsActivity : AppCompatActivity() {
     }
 
     private fun updateAbout() {
-        about.text = "Video Wallpaper ${runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()}" +
+        about.text = "Immich Paper ${runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()}" +
             if (serverVersion.isNotEmpty()) "\nImmich server $serverVersion" else ""
     }
 

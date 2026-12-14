@@ -111,7 +111,7 @@ class NowPlayingWidget : AppWidgetProvider() {
             val playlistText = when {
                 pl != null -> pl.name
                 video != null -> if (video.image) "Single image" else "Single video"
-                else -> "Video Wallpaper"
+                else -> "Immich Paper"
             }
             val titleText = video?.name ?: "Nothing yet"
             val volume = video?.volume ?: 0f
@@ -152,7 +152,7 @@ class NowPlayingWidget : AppWidgetProvider() {
             val bg = if (style.videoBackground && frame != null) WidgetStyle.blurred(frame, style.blur) else null
             val look = Look(style, bg, WidgetStyle.darkContent(style, frame?.let { WidgetStyle.averageColor(it) }))
             return views(
-                ctx, R.layout.widget_large, pl?.name ?: when { video == null -> "Video Wallpaper"; video.image -> "Single image"; else -> "Single video" },
+                ctx, R.layout.widget_large, pl?.name ?: when { video == null -> "Immich Paper"; video.image -> "Single image"; else -> "Single video" },
                 video?.name ?: "Nothing yet", video?.volume ?: 0f, video?.image != true, frame?.let { rounded(it, 160) },
                 openIntent(ctx, pl?.id, video), look,
             )
