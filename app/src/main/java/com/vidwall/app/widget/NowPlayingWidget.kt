@@ -110,10 +110,10 @@ class NowPlayingWidget : AppWidgetProvider() {
             val pl = s.activePlaylist()?.takeIf { Scheduler.playlistActive(s) }
             val playlistText = when {
                 pl != null -> pl.name
-                video != null -> "Single video"
+                video != null -> if (video.image) "Single image" else "Single video"
                 else -> "Video Wallpaper"
             }
-            val titleText = video?.name ?: "No videos yet"
+            val titleText = video?.name ?: "Nothing yet"
             val volume = video?.volume ?: 0f
             val bodyIntent = openIntent(app, pl?.id, video)
             // Thumbnail extraction is slow: do it off the main thread, then push.
@@ -125,7 +125,7 @@ class NowPlayingWidget : AppWidgetProvider() {
                 val look = Look(style, bg, WidgetStyle.darkContent(style, frame?.let { WidgetStyle.averageColor(it) }))
                 val mgr = AppWidgetManager.getInstance(app)
                 for (id in ids) {
-                    val build = { layout: Int -> views(app, layout, playlistText, titleText, volume, thumb, bodyIntent, look) }
+                    val build = { layout: Int -> views(app, layout, playlistText, titleText, volume, video?.image != true, thumb, bodyIntent, look) }
                     val rv = if (Build.VERSION.SDK_INT >= 31) {
                         RemoteViews(
                             mapOf(
@@ -152,8 +152,8 @@ class NowPlayingWidget : AppWidgetProvider() {
             val bg = if (style.videoBackground && frame != null) WidgetStyle.blurred(frame, style.blur) else null
             val look = Look(style, bg, WidgetStyle.darkContent(style, frame?.let { WidgetStyle.averageColor(it) }))
             return views(
-                ctx, R.layout.widget_large, pl?.name ?: if (video != null) "Single video" else "Video Wallpaper",
-                video?.name ?: "No videos yet", video?.volume ?: 0f, frame?.let { rounded(it, 160) },
+                ctx, R.layout.widget_large, pl?.name ?: when { video == null -> "Video Wallpaper"; video.image -> "Single image"; else -> "Single video" },
+                video?.name ?: "Nothing yet", video?.volume ?: 0f, video?.image != true, frame?.let { rounded(it, 160) },
                 openIntent(ctx, pl?.id, video), look,
             )
         }
@@ -170,7 +170,7 @@ class NowPlayingWidget : AppWidgetProvider() {
         }
 
         private fun views(
-            ctx: Context, layout: Int, playlist: String, title: String, volume: Float,
+            ctx: Context, layout: Int, playlist: String, title: String, volume: Float, sound: Boolean,
             thumb: Bitmap?, body: PendingIntent, look: Look,
         ): RemoteViews {
             val rv = RemoteViews(ctx.packageName, layout)
@@ -183,7 +183,10 @@ class NowPlayingWidget : AppWidgetProvider() {
             }
             if (layout == R.layout.widget_large) {
                 val pct = (volume * 100).roundToInt()
-                rv.setTextViewText(R.id.wVol, if (pct == 0) "Muted" else "Volume $pct%")
+                rv.setTextViewText(R.id.wVol, if (!sound) "Image" else if (pct == 0) "Muted" else "Volume $pct%")
+                val vis = if (sound) View.VISIBLE else View.INVISIBLE
+                rv.setViewVisibility(R.id.wVolDown, vis)
+                rv.setViewVisibility(R.id.wVolUp, vis)
             }
             if (layout == R.layout.widget_wide || layout == R.layout.widget_large) {
                 if (thumb != null) {
@@ -194,6 +197,8 @@ class NowPlayingWidget : AppWidgetProvider() {
                 }
                 rv.setOnClickPendingIntent(R.id.wThumb, body)
             }
+            // A still image has no sound: hide the mute button (INVISIBLE keeps prev/next in place).
+            rv.setViewVisibility(R.id.wMute, if (sound) View.VISIBLE else View.INVISIBLE)
             rv.setImageViewResource(R.id.wMute, if (volume > 0f) R.drawable.wg_volume_on else R.drawable.wg_volume_off)
             rv.setContentDescription(R.id.wMute, if (volume > 0f) "Mute" else "Unmute")
             rv.setOnClickPendingIntent(R.id.wPrev, action(ctx, ACT_PREV, 1))

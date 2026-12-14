@@ -18,6 +18,8 @@
         android:layout_weight="1">
 
         <include android:id="@+id/pageVideos" layout="@layout/page_videos" />
+        <include android:id="@+id/pageImages" layout="@layout/page_videos" android:visibility="gone" />
+        <include android:id="@+id/pageImmich" layout="@layout/page_immich" android:visibility="gone" />
         <include android:id="@+id/pagePlaylist" layout="@layout/page_playlist" android:visibility="gone" />
         <include android:id="@+id/pageSettings" layout="@layout/page_settings" android:visibility="gone" />
     </FrameLayout>

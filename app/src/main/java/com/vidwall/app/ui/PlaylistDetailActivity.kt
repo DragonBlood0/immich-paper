@@ -149,7 +149,7 @@ class PlaylistDetailActivity : AppCompatActivity() {
         val checked = BooleanArray(available.size)
         MaterialAlertDialogBuilder(this)
             .setTitle("Add to “${p.name}”")
-            .setMultiChoiceItems(available.map { "${it.name}  (${formatDuration(it.durationMs)})" }.toTypedArray(), checked) { _, i, c ->
+            .setMultiChoiceItems(available.map { "${it.name}  (${if (it.image) "image" else formatDuration(it.durationMs)})" }.toTypedArray(), checked) { _, i, c ->
                 checked[i] = c
             }
             .setNeutralButton("Add all") { _, _ ->
@@ -291,7 +291,7 @@ class PlaylistDetailActivity : AppCompatActivity() {
             h.name.setTextColor(
                 MaterialColors.getColor(h.name, if (now) androidx.appcompat.R.attr.colorPrimary else com.google.android.material.R.attr.colorOnSurface),
             )
-            val parts = mutableListOf(formatDuration(v?.durationMs ?: 0))
+            val parts = mutableListOf(if (v?.image == true) "Image" else formatDuration(v?.durationMs ?: 0))
             if (p.order == PlayOrder.TIME_OF_DAY) {
                 parts += if (e.hasWindow) "${formatMinuteOfDay(e.startMin)} – ${formatMinuteOfDay(e.endMin)}" else "any time"
             }

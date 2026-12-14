@@ -33,7 +33,13 @@ fun playlistInfo(p: PlaylistSettings): String {
     val vids = p.entries.mapNotNull { Store.video(it.videoId) }
     val total = vids.sumOf { it.durationMs }
     val n = vids.size
-    return "$n video${if (n == 1) "" else "s"}" + if (total > 0) "  ·  ${formatSpan(total)}" else ""
+    val imgs = vids.count { it.image }
+    val label = when {
+        imgs == 0 -> "$n video${if (n == 1) "" else "s"}"
+        imgs == n -> "$n image${if (n == 1) "" else "s"}"
+        else -> "$n items"
+    }
+    return label + if (total > 0) "  ·  ${formatSpan(total)}" else ""
 }
 
 fun openPlaylist(ctx: Context, p: PlaylistSettings) {
@@ -92,7 +98,7 @@ fun choosePlaylists(act: Activity, videoIds: List<String>, done: () -> Unit = {}
     val before = BooleanArray(pls.size) { i -> videoIds.all { id -> pls[i].entries.any { it.videoId == id } } }
     val now = before.copyOf()
     MaterialAlertDialogBuilder(act)
-        .setTitle(if (videoIds.size == 1) "Add to playlists" else "Add ${videoIds.size} videos to playlists")
+        .setTitle(if (videoIds.size == 1) "Add to playlists" else "Add ${videoIds.size} items to playlists")
         .setMultiChoiceItems(pls.map { "${it.name}  (${it.entries.size})" }.toTypedArray(), now) { _, i, c -> now[i] = c }
         .setNeutralButton("New playlist…") { _, _ ->
             createPlaylist(act, videoIds) {

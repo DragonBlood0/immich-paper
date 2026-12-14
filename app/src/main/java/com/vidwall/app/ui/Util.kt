@@ -67,6 +67,12 @@ object VideoProbe {
         }
     }
 
+    /** Read name and display size of an image. Runs on a background thread. */
+    fun probeImage(ctx: Context, uri: Uri): VideoItem? {
+        val (w, h) = com.vidwall.app.render.ImageLoader.size(ctx, uri) ?: return null
+        return VideoItem(UUID.randomUUID().toString(), uri.toString(), displayName(ctx, uri), 0L, w, h, image = true)
+    }
+
     private fun displayName(ctx: Context, uri: Uri): String {
         runCatching {
             ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
@@ -101,6 +107,7 @@ object Thumbs {
         cache.get(v.id) ?: frame(ctx.applicationContext, v)?.also { cache.put(v.id, it) }
 
     private fun frame(ctx: Context, v: VideoItem): Bitmap? {
+        if (v.image) return com.vidwall.app.render.ImageLoader.load(ctx, Uri.parse(v.uri), 360)
         val r = MediaMetadataRetriever()
         return try {
             r.setDataSource(ctx, Uri.parse(v.uri))
@@ -128,7 +135,9 @@ fun removeVideosFromApp(ctx: Context, ids: Collection<String>) {
     }
     if (s.activeVideoId in ids) s.activeVideoId = s.videos.firstOrNull()?.id
     gone.forEach {
-        runCatching {
+        // Downloaded Immich copies belong to the app: delete them (the photo stays in Immich).
+        if (it.immichId != null) com.vidwall.app.immich.ImmichDownloads.deleteFile(it)
+        else runCatching {
             ctx.contentResolver.releasePersistableUriPermission(Uri.parse(it.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }

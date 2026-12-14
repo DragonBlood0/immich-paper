@@ -26,6 +26,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.vidwall.app.R
+import com.vidwall.app.immich.ImmichApi
+import com.vidwall.app.immich.ImmichConfig
 import com.vidwall.app.data.Store
 import com.vidwall.app.model.PlaylistEntry
 import com.vidwall.app.model.VideoItem
@@ -39,18 +41,25 @@ class MainActivity : AppCompatActivity() {
     private lateinit var toolbar: MaterialToolbar
     private lateinit var pages: Map<Int, View>
     private lateinit var playlistPage: PlaylistPage
+    private lateinit var immichPage: ImmichPage
     private var currentTab = R.id.tab_videos
-    private lateinit var fab: ExtendedFloatingActionButton
 
-    /** Videos tab select mode: ids of the selected videos (empty = not selecting). */
+    /** Videos/Images tab select mode: ids of the selected items (empty = not selecting). */
     private val selected = linkedSetOf<String>()
     private val backInSelect = object : androidx.activity.OnBackPressedCallback(false) {
         override fun handleOnBackPressed() = clearSelection()
     }
 
-    // videos tab
-    private lateinit var emptyText: TextView
-    private val adapter = VideoAdapter()
+    // videos and images tabs
+    private lateinit var videoGrid: MediaGrid
+    private lateinit var imageGrid: MediaGrid
+    private fun grids() = listOf(videoGrid, imageGrid)
+    /** The grid of the visible tab, if it is Videos or Images. */
+    private fun activeGrid(): MediaGrid? = when (currentTab) {
+        R.id.tab_videos -> videoGrid
+        R.id.tab_images -> imageGrid
+        else -> null
+    }
 
     // settings tab
     private lateinit var status: TextView
@@ -67,8 +76,11 @@ class MainActivity : AppCompatActivity() {
     private val main = Handler(Looper.getMainLooper())
     private val listener: () -> Unit = { refresh() }
 
-    private val picker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) addVideos(uris)
+    private val videoPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) addMedia(uris, images = false)
+    }
+    private val imagePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) addMedia(uris, images = true)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,12 +92,16 @@ class MainActivity : AppCompatActivity() {
         toolbar.inflateMenu(R.menu.toolbar_main)
         toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                R.id.action_select_all -> {
-                    if (selected.size == Store.state.videos.size) selected.clear()
-                    else Store.state.videos.forEach { selected.add(it.id) }
+                R.id.action_select_all -> if (currentTab == R.id.tab_immich) immichPage.selectAll() else {
+                    val items = activeGrid()?.items().orEmpty()
+                    if (selected.size == items.size) selected.clear()
+                    else items.forEach { selected.add(it.id) }
                     onSelectionChanged()
                 }
                 R.id.action_add_playlist -> addSelectedToPlaylist()
+                R.id.action_download -> immichPage.downloadSelected()
+                R.id.action_random -> randomFromImmich()
+                R.id.action_immich_settings -> immichPage.openSettings()
                 R.id.action_remove -> removeSelected()
             }
             true
@@ -95,6 +111,8 @@ class MainActivity : AppCompatActivity() {
 
         pages = mapOf(
             R.id.tab_videos to findViewById(R.id.pageVideos),
+            R.id.tab_images to findViewById(R.id.pageImages),
+            R.id.tab_immich to findViewById(R.id.pageImmich),
             R.id.tab_playlist to findViewById(R.id.pagePlaylist),
             R.id.tab_settings to findViewById(R.id.pageSettings),
         )
@@ -104,15 +122,12 @@ class MainActivity : AppCompatActivity() {
             true
         }
 
-        // Videos tab
-        emptyText = findViewById(R.id.emptyText)
-        val grid = findViewById<RecyclerView>(R.id.grid)
-        grid.layoutManager = GridLayoutManager(this, 3)
-        grid.adapter = adapter
-        fab = findViewById(R.id.addFab)
-        fab.setOnClickListener {
-            picker.launch(arrayOf("video/*"))
-        }
+        // Videos and Images tabs (same grid page, different items)
+        videoGrid = MediaGrid(findViewById(R.id.pageVideos), images = false)
+        imageGrid = MediaGrid(findViewById(R.id.pageImages), images = true)
+
+        // Immich tab
+        immichPage = ImmichPage(this, findViewById(R.id.pageImmich), selected) { onSelectionChanged() }
 
         // Playlist tab
         playlistPage = PlaylistPage(this, findViewById(R.id.pagePlaylist))
@@ -136,7 +151,7 @@ class MainActivity : AppCompatActivity() {
         nowSub = findViewById(R.id.nowSub)
         findViewById<View>(R.id.nowNext).setOnClickListener { skip(false) }
         findViewById<View>(R.id.nowPrev).setOnClickListener {
-            if (Controller.previous(this) == null) Toast.makeText(this, "Add some videos first", Toast.LENGTH_SHORT).show()
+            if (Controller.previous(this) == null) Toast.makeText(this, "Add some videos or images first", Toast.LENGTH_SHORT).show()
         }
         findViewById<View>(R.id.nowSettings).setOnClickListener {
             val s = Store.state
@@ -170,10 +185,13 @@ class MainActivity : AppCompatActivity() {
         if (id != currentTab) clearSelection()
         currentTab = id
         pages.forEach { (k, v) -> v.visibility = if (k == id) View.VISIBLE else View.GONE }
+        if (id == R.id.tab_immich && ::immichPage.isInitialized) immichPage.refresh()
         updateToolbar()
     }
 
     private fun tabTitle() = when (currentTab) {
+        R.id.tab_images -> "Images"
+        R.id.tab_immich -> "Immich"
         R.id.tab_playlist -> "Playlist"
         R.id.tab_settings -> "Settings"
         else -> "Videos"
@@ -188,13 +206,18 @@ class MainActivity : AppCompatActivity() {
         val m = toolbar.menu
         m.findItem(R.id.action_select_all).isVisible = selecting
         m.findItem(R.id.action_add_playlist).isVisible = selecting
-        m.findItem(R.id.action_remove).isVisible = selecting
-        if (selecting) fab.hide() else fab.show()
+        val immich = currentTab == R.id.tab_immich
+        m.findItem(R.id.action_remove).isVisible = selecting && !immich
+        m.findItem(R.id.action_download).isVisible = selecting && immich
+        m.findItem(R.id.action_random).isVisible = !selecting && immich && ImmichConfig.load(this).configured
+        m.findItem(R.id.action_immich_settings).isVisible = !selecting && immich
+        grids().forEach { if (selecting) it.fab.hide() else it.fab.show() }
         backInSelect.isEnabled = selecting
     }
 
     private fun onSelectionChanged() {
-        adapter.notifyDataSetChanged()
+        grids().forEach { it.adapter.notifyDataSetChanged() }
+        immichPage.adapter.notifyDataSetChanged()
         updateToolbar()
     }
 
@@ -210,15 +233,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun addSelectedToPlaylist() {
-        val ids = Store.state.videos.map { it.id }.filter { it in selected }
+        if (currentTab == R.id.tab_immich) {
+            // Download first; the copies are what playlists hold.
+            immichPage.downloadSelected { ids -> if (ids.isNotEmpty() && !isDestroyed) choosePlaylists(this, ids) }
+            return
+        }
+        val ids = activeGrid()?.items().orEmpty().map { it.id }.filter { it in selected }
         choosePlaylists(this, ids) { clearSelection() }
     }
 
     private fun removeSelected() {
         val ids = selected.toList()
+        val what = if (currentTab == R.id.tab_images) "image" else "video"
         MaterialAlertDialogBuilder(this)
-            .setTitle(if (ids.size == 1) "Remove 1 video from the app?" else "Remove ${ids.size} videos from the app?")
-            .setMessage("The files stay on your device. They are only removed from this app and its playlists.")
+            .setTitle(if (ids.size == 1) "Remove 1 $what from the app?" else "Remove ${ids.size} ${what}s from the app?")
+            .setMessage(
+                if (Store.state.videos.any { it.id in ids && it.immichId != null })
+                    "Your own files stay on your device. Copies downloaded from Immich are deleted from this phone (they stay in Immich)."
+                else "The files stay on your device. They are only removed from this app and its playlists.",
+            )
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Remove") { _, _ ->
                 removeVideosFromApp(this, ids)
@@ -230,11 +263,13 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         Store.addListener(listener)
+        immichPage.onStart()
         refresh()
     }
 
     override fun onStop() {
         Store.removeListener(listener)
+        immichPage.onStop()
         super.onStop()
     }
 
@@ -249,12 +284,12 @@ class MainActivity : AppCompatActivity() {
         val playlist = Scheduler.playlistActive(s)
 
         // now playing
-        nowTitle.text = cur?.name ?: "No video yet"
+        nowTitle.text = cur?.name ?: "Nothing yet"
         nowSub.text = when {
-            cur == null -> "Add videos to get started"
+            cur == null -> "Add videos or images to get started"
             !on -> "Wallpaper not applied yet"
             playlist -> "Playlist: ${s.activePlaylist()!!.name}"
-            else -> "Single video"
+            else -> if (cur.image) "Single image" else "Single video"
         }
         if (cur != null) Thumbs.load(nowThumb, cur) else nowThumb.setImageDrawable(null)
 
@@ -263,10 +298,9 @@ class MainActivity : AppCompatActivity() {
         applyBtn.text = if (on) "Open wallpaper picker again" else "Set live wallpaper"
         doubleTap.isChecked = s.doubleTapNext
 
-        // videos (drop selections of videos that are gone)
-        if (selected.retainAll(s.videos.map { it.id }.toSet())) updateToolbar()
-        emptyText.visibility = if (s.videos.isEmpty()) View.VISIBLE else View.GONE
-        adapter.notifyDataSetChanged()
+        // videos and images (drop selections of items that are gone)
+        if (currentTab != R.id.tab_immich && selected.retainAll(s.videos.map { it.id }.toSet())) updateToolbar()
+        grids().forEach { it.refresh() }
 
         playlistPage.refresh()
     }
@@ -277,12 +311,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun skip(random: Boolean) {
         val v = Controller.skip(this, random)
-        if (v == null) Toast.makeText(this, "Add some videos first", Toast.LENGTH_SHORT).show()
+        if (v == null) Toast.makeText(this, "Add some videos or images first", Toast.LENGTH_SHORT).show()
     }
 
     private fun applyLiveWallpaper() {
         if (Store.state.videos.isEmpty()) {
-            Toast.makeText(this, "Add a video first", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Add a video or image first", Toast.LENGTH_SHORT).show()
             return
         }
         val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(
@@ -297,14 +331,31 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun addVideos(uris: List<Uri>) {
-        Toast.makeText(this, "Adding ${uris.size} video(s)…", Toast.LENGTH_SHORT).show()
+    /** Like the desktop plugin's bar widget right-click: a random photo (current filters) as the wallpaper. */
+    private fun randomFromImmich() {
+        val cfg = ImmichConfig.load(this)
+        val f = immichPage.filters()
+        Toast.makeText(this, "Picking a random ${if (f.media == "videos") "video" else "photo"}…", Toast.LENGTH_SHORT).show()
+        io.execute {
+            val r = runCatching { ImmichApi(cfg).search("random", "", "", 1, f).items.firstOrNull() }
+            main.post {
+                r.onSuccess { a ->
+                    if (a == null) Toast.makeText(this, "Nothing matches the current filters", Toast.LENGTH_SHORT).show()
+                    else { ImmichAssets.byId[a.id] = a; applyImmich(this, a) }
+                }.onFailure { Toast.makeText(this, it.message, Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
+    private fun addMedia(uris: List<Uri>, images: Boolean) {
+        val what = if (images) "image" else "video"
+        Toast.makeText(this, "Adding ${uris.size} $what(s)…", Toast.LENGTH_SHORT).show()
         io.execute {
             val items = uris.mapNotNull { uri ->
                 runCatching {
                     contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                VideoProbe.probe(applicationContext, uri)
+                if (images) VideoProbe.probeImage(applicationContext, uri) else VideoProbe.probe(applicationContext, uri)
             }
             main.post {
                 val s = Store.state
@@ -318,7 +369,34 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private inner class VideoAdapter : RecyclerView.Adapter<VideoAdapter.VH>() {
+    /** One grid page (Videos or Images): its list, empty text and add button. */
+    private inner class MediaGrid(root: View, val images: Boolean) {
+        val adapter = MediaAdapter(this)
+        val fab: ExtendedFloatingActionButton = root.findViewById(R.id.addFab)
+        private val empty: TextView = root.findViewById(R.id.emptyText)
+
+        init {
+            val grid = root.findViewById<RecyclerView>(R.id.grid)
+            grid.layoutManager = GridLayoutManager(this@MainActivity, 3)
+            grid.adapter = adapter
+            if (images) {
+                fab.text = "Add images"
+                empty.text = "No images yet.\nTap “Add images” to pick photos or pictures from your device."
+            }
+            fab.setOnClickListener {
+                if (images) imagePicker.launch(arrayOf("image/*")) else videoPicker.launch(arrayOf("video/*"))
+            }
+        }
+
+        fun items() = Store.state.videos.filter { it.image == images }
+
+        fun refresh() {
+            empty.visibility = if (items().isEmpty()) View.VISIBLE else View.GONE
+            adapter.notifyDataSetChanged()
+        }
+    }
+
+    private inner class MediaAdapter(private val page: MediaGrid) : RecyclerView.Adapter<MediaAdapter.VH>() {
         inner class VH(view: View) : RecyclerView.ViewHolder(view) {
             val thumb: ImageView = view.findViewById(R.id.thumb)
             val name: TextView = view.findViewById(R.id.name)
@@ -331,18 +409,20 @@ class MainActivity : AppCompatActivity() {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
             VH(LayoutInflater.from(parent.context).inflate(R.layout.item_video, parent, false))
 
-        override fun getItemCount() = Store.state.videos.size
+        override fun getItemCount() = page.items().size
 
         override fun onBindViewHolder(h: VH, position: Int) {
             val s = Store.state
-            val v = s.videos[position]
+            val v = page.items().getOrNull(position) ?: return
             h.name.text = v.name
             h.duration.text = formatDuration(v.durationMs)
+            h.duration.visibility = if (v.image) View.GONE else View.VISIBLE
             val playing = Controller.current(s)?.id == v.id
             val inPlaylist = s.playlists.any { p -> p.entries.any { it.videoId == v.id } }
             h.badge.text = when {
                 playing -> "▶ Now"
                 inPlaylist -> "Playlist"
+                v.immichId != null -> "Immich"
                 else -> ""
             }
             h.badge.visibility = if (h.badge.text.isEmpty()) View.GONE else View.VISIBLE

@@ -56,6 +56,16 @@
         </LinearLayout>
 
         <ImageButton
+            android:id="@+id/heartBtn"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Favorite in Immich"
+            android:src="@drawable/ic_heart"
+            android:visibility="gone"
+            app:tint="#FFF" />
+
+        <ImageButton
             android:id="@+id/removeBtn"
             android:layout_width="48dp"
             android:layout_height="48dp"
@@ -100,6 +110,7 @@
         </com.google.android.material.button.MaterialButtonToggleGroup>
 
         <LinearLayout
+            android:id="@+id/volumeRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"

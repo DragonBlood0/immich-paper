@@ -112,6 +112,6 @@
         android:layout_height="wrap_content"
         android:gravity="center"
         android:padding="24dp"
-        android:text="This playlist is empty. Tap the add button above, or hold videos in the Videos tab to select and add them."
+        android:text="This playlist is empty. Tap the add button above, or hold videos or images in their tabs to select and add them."
         android:textAppearance="?attr/textAppearanceBodyLarge" />
 </LinearLayout>

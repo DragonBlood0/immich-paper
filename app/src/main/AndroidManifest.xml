@@ -3,9 +3,15 @@
 
     <uses-feature android:name="android.software.live_wallpaper" android:required="true" />
 
+    <!-- Immich library: talks to the user's own Immich server. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:name=".App"
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:usesCleartextTraffic="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
@@ -36,6 +42,10 @@
             android:name=".ui.PlaylistDetailActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".ui.ImmichSettingsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".ui.PlaylistSettingsActivity"
             android:exported="false"

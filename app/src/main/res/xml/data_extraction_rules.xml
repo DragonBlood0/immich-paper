@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keep the Immich API key and downloaded Immich copies out of backups and device transfers. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="immich.xml" />
+        <exclude domain="file" path="immich/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="immich.xml" />
+        <exclude domain="file" path="immich/" />
+    </device-transfer>
+</data-extraction-rules>

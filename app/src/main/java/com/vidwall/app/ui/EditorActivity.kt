@@ -27,6 +27,10 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.slider.Slider
 import com.vidwall.app.R
 import com.vidwall.app.data.Store
+import com.vidwall.app.immich.ImmichAsset
+import com.vidwall.app.immich.ImmichDownloads
+import com.vidwall.app.immich.ImmichThumbs
+import com.vidwall.app.immich.StreamRelay
 import com.vidwall.app.model.Placement
 import com.vidwall.app.model.PlaylistEntry
 import com.vidwall.app.model.ScaleMode
@@ -38,8 +42,11 @@ import com.vidwall.app.wallpaper.VideoWallpaperService
 import kotlin.math.roundToInt
 
 /**
- * Full-screen preview of one video, with that video's own settings:
+ * Full-screen preview of one video or image, with its own settings:
  * scale mode, position/zoom (drag & pinch), and volume. Changes are saved when leaving.
+ *
+ * Also opens Immich items that are not downloaded yet ([EXTRA_IMMICH_ID]): the photo is previewed and the
+ * video streamed from Immich; Apply or Playlists downloads it first and keeps the settings chosen here.
  */
 class EditorActivity : AppCompatActivity() {
 
@@ -64,6 +71,11 @@ class EditorActivity : AppCompatActivity() {
     private lateinit var scaleDetector: ScaleGestureDetector
     private lateinit var tapDetector: GestureDetector
     private val storeListener: () -> Unit = { updateStatus() }
+    /** The Immich asset behind this item, when known (heart, download). */
+    private var asset: ImmichAsset? = null
+    /** Not downloaded yet: nothing is saved until Apply / Playlists downloads it. */
+    private var remote = false
+    private lateinit var heartBtn: ImageButton
 
     private val modeButtons = mapOf(
         R.id.modeFill to ScaleMode.FILL,
@@ -76,9 +88,20 @@ class EditorActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Store.init(this)
-        val v = Store.video(intent.getStringExtra(EXTRA_ID))
+        val immichId = intent.getStringExtra(EXTRA_IMMICH_ID)
+        val v = if (immichId != null) {
+            asset = ImmichAssets.byId[immichId]
+            ImmichDownloads.local(immichId) ?: asset?.let { a ->
+                remote = true
+                VideoItem(
+                    "immich-preview", "", a.name.substringBeforeLast('.'), a.durationMs, a.width, a.height,
+                    image = !a.isVideo, immichId = a.id,
+                )
+            }
+        } else Store.video(intent.getStringExtra(EXTRA_ID))
         if (v == null) { finish(); return }
         video = v
+        if (asset == null) asset = v.immichId?.let { ImmichAssets.byId[it] }
         work.setFrom(v.placement)
         workVolume = v.volume
 
@@ -100,6 +123,12 @@ class EditorActivity : AppCompatActivity() {
         volumeSlider = findViewById(R.id.volumeSlider)
         volumeLabel = findViewById(R.id.volumeLabel)
         findViewById<TextView>(R.id.title).text = video.name
+        heartBtn = findViewById(R.id.heartBtn)
+        asset?.let { a ->
+            heartBtn.visibility = View.VISIBLE
+            heartBtn.setOnClickListener { toggleImmichFavorite(this, a) { updateStatus() } }
+        }
+        if (video.image) findViewById<View>(R.id.volumeRow).visibility = View.GONE
 
         renderer = VideoRenderer { s -> startPlayer(s) }
         renderer.setVideo(video.copy(placement = work.copy()), newVideo = false)
@@ -152,11 +181,29 @@ class EditorActivity : AppCompatActivity() {
             push()
         }
         playlistBtn.setOnClickListener {
+            if (remote) {
+                val a = asset
+                if (a != null && ImmichDownloads.job(a.id) != null) ImmichDownloads.cancel(a.id) // shows "Cancel" while downloading
+                else download { if (!isDestroyed) choosePlaylists(this, listOf(video.id)) }
+                return@setOnClickListener
+            }
             saveSettings()
             choosePlaylists(this, listOf(video.id))
         }
-        applyBtn.setOnClickListener { applyAsWallpaper() }
-        findViewById<View>(R.id.removeBtn).setOnClickListener { confirmRemove() }
+        applyBtn.setOnClickListener {
+            if (!remote) { applyAsWallpaper(); return@setOnClickListener }
+            val a = asset ?: return@setOnClickListener
+            if (ImmichDownloads.job(a.id) != null) {
+                Toast.makeText(this, "Downloading… it is applied when done", Toast.LENGTH_SHORT).show()
+            }
+            download {
+                // Applies even if this screen was closed meanwhile.
+                if (!isDestroyed) applyAsWallpaper() else applyImmich(applicationContext, a)
+            }
+        }
+        val removeBtn = findViewById<View>(R.id.removeBtn)
+        removeBtn.setOnClickListener { confirmRemove() }
+        if (remote) removeBtn.visibility = View.GONE // nothing on the phone to remove
         updateHint()
         updateStatus()
     }
@@ -164,12 +211,42 @@ class EditorActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         Store.addListener(storeListener)
+        ImmichDownloads.addListener(storeListener)
         updateStatus()
     }
 
     override fun onStop() {
         Store.removeListener(storeListener)
+        ImmichDownloads.removeListener(storeListener)
         super.onStop()
+    }
+
+    /**
+     * Download the Immich item, then continue with the library copy: the mode, position and volume
+     * chosen here are kept on it.
+     */
+    private fun download(then: () -> Unit) {
+        val a = asset ?: return
+        val place = work.copy()
+        ImmichDownloads.start(applicationContext, a) { item, error ->
+            if (item == null) {
+                if (error != "Cancelled") Toast.makeText(applicationContext, error ?: "Download failed", Toast.LENGTH_LONG).show()
+                updateStatus()
+                return@start
+            }
+            if (remote) {
+                remote = false
+                video = item
+                Store.video(item.id)?.let {
+                    it.placement.setFrom(if (isDestroyed) place else work)
+                    it.volume = workVolume
+                }
+                Store.save()
+                if (!isDestroyed) findViewById<View>(R.id.removeBtn).visibility = View.VISIBLE
+            }
+            then()
+        }
+        updateStatus()
     }
 
     private fun onTouch(e: MotionEvent) {
@@ -211,10 +288,10 @@ class EditorActivity : AppCompatActivity() {
     private fun updateHint() {
         hint.text = when (work.mode) {
             ScaleMode.FILL -> "Fill: stretched to the whole screen"
-            ScaleMode.FIT -> "Fit: the whole video is visible"
+            ScaleMode.FIT -> "Fit: the whole ${if (video.image) "image" else "video"} is visible"
             ScaleMode.COVER -> "Cover: drag to choose the visible part, pinch to zoom (×%.1f)".format(work.coverZoom)
             ScaleMode.FREE -> "Free: drag anywhere, pinch to resize (×%.2f)".format(work.freeScale)
-        } + "\nTap the video to hide these controls"
+        } + "\nTap the ${if (video.image) "image" else "video"} to hide these controls"
     }
 
     private fun wallpaperActive() = runCatching {
@@ -222,7 +299,23 @@ class EditorActivity : AppCompatActivity() {
     }.getOrDefault(false)
 
     private fun updateStatus() {
-        if (removed) return
+        if (removed || isDestroyed) return
+        asset?.let {
+            heartBtn.setImageResource(if (it.favorite) R.drawable.ic_heart_filled else R.drawable.ic_heart)
+            heartBtn.contentDescription = if (it.favorite) "Unfavorite in Immich" else "Favorite in Immich"
+        }
+        if (remote) {
+            val a = asset ?: return
+            val progress = downloadProgress(a)
+            playlistBtn.text = if (progress != null) "Cancel" else "+ Playlist"
+            applyBtn.text = progress ?: "Apply"
+            subtitle.text = listOfNotNull(
+                if (video.image) (if (a.kind == "gif") "GIF (shown still)" else "Image") else formatDuration(video.durationMs),
+                if (video.width > 0) "${video.width}×${video.height}" else null,
+                if (progress != null) "downloading" else "in Immich",
+            ).joinToString("  ·  ")
+            return
+        }
         val s = Store.state
         val inPlaylists = s.playlists.count { p -> p.entries.any { it.videoId == video.id } }
         val inPlaylist = inPlaylists > 0
@@ -230,7 +323,7 @@ class EditorActivity : AppCompatActivity() {
         playlistBtn.text = if (inPlaylist) "Playlists" else "+ Playlist"
         applyBtn.text = if (isCurrent && wallpaperActive()) "Applied ✓" else "Apply"
         subtitle.text = listOfNotNull(
-            formatDuration(video.durationMs),
+            if (video.image) "Image" else formatDuration(video.durationMs),
             if (video.width > 0) "${video.width}×${video.height}" else null,
             if (isCurrent) "current wallpaper" else null,
             if (inPlaylist) "in $inPlaylists playlist${if (inPlaylists == 1) "" else "s"}" else null,
@@ -239,7 +332,7 @@ class EditorActivity : AppCompatActivity() {
 
     /** Write this video's settings to the store (wallpaper updates live). */
     private fun saveSettings() {
-        if (removed) return
+        if (removed || remote) return
         Store.video(video.id)?.let {
             it.placement.setFrom(work)
             it.volume = workVolume
@@ -267,7 +360,8 @@ class EditorActivity : AppCompatActivity() {
     private fun confirmRemove() {
         MaterialAlertDialogBuilder(this)
             .setTitle("Remove “${video.name}”?")
-            .setMessage("The file stays on your device; it is only removed from this app.")
+            .setMessage(if (video.immichId != null) "The copy downloaded from Immich is deleted from this phone; the photo stays in Immich."
+                else "The file stays on your device; it is only removed from this app.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Remove") { _, _ ->
                 removed = true
@@ -279,10 +373,26 @@ class EditorActivity : AppCompatActivity() {
 
     private fun startPlayer(s: Surface) {
         if (isFinishing || isDestroyed) return
+        if (video.image) {
+            val ctx = applicationContext
+            val uri = Uri.parse(video.uri)
+            val previewId = if (remote) video.immichId else null
+            Thread {
+                val bmp = if (previewId != null) runCatching { ImmichThumbs.fetch(ctx, previewId, "preview") }.getOrNull()
+                else com.vidwall.app.render.ImageLoader.load(ctx, uri, com.vidwall.app.render.ImageLoader.WALLPAPER_MAX)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (bmp == null) Toast.makeText(this, "Cannot open this image", Toast.LENGTH_LONG).show()
+                    else renderer.showImage(bmp, video.width.takeIf { it > 0 } ?: bmp.width, video.height.takeIf { it > 0 } ?: bmp.height, work)
+                }
+            }.start()
+            return
+        }
         val mp = MediaPlayer()
         player = mp
         try {
-            mp.setDataSource(this, Uri.parse(video.uri))
+            // Not downloaded: stream from Immich through the local relay (it adds the API key).
+            mp.setDataSource(this, Uri.parse(if (remote) StreamRelay.url(this, video.immichId!!) else video.uri))
             mp.setSurface(s)
             mp.isLooping = true
             mp.setVolume(workVolume, workVolume)
@@ -320,5 +430,8 @@ class EditorActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    companion object { const val EXTRA_ID = "id" }
+    companion object {
+        const val EXTRA_ID = "id"
+        const val EXTRA_IMMICH_ID = "immich_id"
+    }
 }

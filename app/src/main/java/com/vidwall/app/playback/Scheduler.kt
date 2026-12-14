@@ -94,6 +94,7 @@ object Scheduler {
 
     fun plan(s: AppState, v: VideoItem): Plan {
         if (!playlistActive(s)) return Plan.LOOP_FOREVER
+        if (v.image) return Plan.SWITCH_AT_INTERVAL // a still image simply stays for the interval
         val p = s.activePlaylist()!!
         val d = v.durationMs
         if (!p.playFull || d <= 0) return Plan.SWITCH_AT_INTERVAL

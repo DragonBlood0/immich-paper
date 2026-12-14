@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keep the Immich API key and downloaded Immich copies out of cloud backups. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="immich.xml" />
+    <exclude domain="file" path="immich/" />
+</full-backup-content>

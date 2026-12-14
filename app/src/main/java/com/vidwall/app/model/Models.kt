@@ -74,11 +74,17 @@ data class VideoItem(
     val placement: Placement = Placement(),
     /** Per-video wallpaper volume, 0 = muted (default). */
     var volume: Float = 0f,
+    /** A still image instead of a video (no duration, no sound). */
+    val image: Boolean = false,
+    /** Set when this is a downloaded copy of an Immich asset (the file belongs to the app). */
+    val immichId: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("uri", uri).put("name", name).put("dur", durationMs)
         .put("w", width).put("h", height).put("placement", placement.toJson())
         .put("vol", volume.toDouble())
+        .put("img", image)
+        .apply { if (immichId != null) put("imm", immichId) }
 
     companion object {
         fun fromJson(o: JSONObject) = VideoItem(
@@ -86,6 +92,8 @@ data class VideoItem(
             o.optLong("dur", 0), o.optInt("w", 0), o.optInt("h", 0),
             Placement.fromJson(o.optJSONObject("placement")),
             o.optDouble("vol", 0.0).toFloat().coerceIn(0f, 1f),
+            o.optBoolean("img", false),
+            o.optString("imm", "").ifEmpty { null },
         )
     }
 }

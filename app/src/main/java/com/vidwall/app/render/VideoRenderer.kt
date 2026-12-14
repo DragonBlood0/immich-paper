@@ -1,5 +1,6 @@
 package com.vidwall.app.render
 
+import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.opengl.EGL14
 import android.opengl.EGLConfig
@@ -8,6 +9,7 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
+import android.opengl.GLUtils
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -53,6 +55,16 @@ class VideoRenderer(private val onDecoderSurface: (Surface) -> Unit) : SurfaceTe
     private var decoder: Surface? = null
     private val texMatrix = FloatArray(16)
     private var hasFrame = false
+
+    // Still image mode: a plain 2D texture instead of the video's external texture.
+    private var imageProgram = 0
+    private var imgPos = 0
+    private var imgTex = 0
+    private var imgTexM = 0
+    private var imageTexId = 0
+    private var imageMode = false
+    /** Bitmap rows run top-down: flip t so the image is upright with our quad's texture coords. */
+    private val flipY = floatArrayOf(1f, 0f, 0f, 0f, 0f, -1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 1f)
 
     // Layout currently used, and layout waiting for the first frame of a new video.
     private var videoW = 0
@@ -141,7 +153,36 @@ class VideoRenderer(private val onDecoderSurface: (Surface) -> Unit) : SurfaceTe
     }
 
     fun clear() {
-        gl.post { hasFrame = false; pending = null; draw() }
+        gl.post { hasFrame = false; imageMode = false; pending = null; draw() }
+    }
+
+    /**
+     * Show a still image (instead of video frames) with the given geometry. The bitmap is uploaded
+     * on the GL thread, so the caller must not recycle it. The next video frame switches back to video.
+     */
+    fun showImage(bmp: Bitmap, w: Int, h: Int, p: Placement) {
+        val pl = p.copy()
+        gl.post {
+            if (context == EGL14.EGL_NO_CONTEXT || released) return@post
+            EGL14.eglMakeCurrent(display, pbuffer, pbuffer, context)
+            if (imageTexId == 0) {
+                val t = IntArray(1)
+                GLES20.glGenTextures(1, t, 0)
+                imageTexId = t[0]
+            }
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, imageTexId)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            runCatching { GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0) }
+                .onFailure { Log.e(TAG, "image upload failed", it); return@post }
+            imageMode = true
+            hasFrame = true
+            pending = null
+            videoW = w; videoH = h; placement = pl
+            draw()
+        }
     }
 
     fun release() {
@@ -156,6 +197,8 @@ class VideoRenderer(private val onDecoderSurface: (Surface) -> Unit) : SurfaceTe
                     EGL14.eglMakeCurrent(display, pbuffer, pbuffer, context)
                     if (program != 0) GLES20.glDeleteProgram(program)
                     if (texId != 0) GLES20.glDeleteTextures(1, intArrayOf(texId), 0)
+                    if (imageProgram != 0) GLES20.glDeleteProgram(imageProgram)
+                    if (imageTexId != 0) GLES20.glDeleteTextures(1, intArrayOf(imageTexId), 0)
                     EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
                     if (pbuffer != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, pbuffer)
                     EGL14.eglDestroyContext(display, context)
@@ -191,10 +234,14 @@ class VideoRenderer(private val onDecoderSurface: (Surface) -> Unit) : SurfaceTe
         )
         EGL14.eglMakeCurrent(display, pbuffer, pbuffer, context)
 
-        program = buildProgram()
+        program = buildProgram(external = true)
         aPos = GLES20.glGetAttribLocation(program, "aPos")
         aTex = GLES20.glGetAttribLocation(program, "aTex")
         uTexM = GLES20.glGetUniformLocation(program, "uTexM")
+        imageProgram = buildProgram(external = false)
+        imgPos = GLES20.glGetAttribLocation(imageProgram, "aPos")
+        imgTex = GLES20.glGetAttribLocation(imageProgram, "aTex")
+        imgTexM = GLES20.glGetUniformLocation(imageProgram, "uTexM")
 
         val t = IntArray(1)
         GLES20.glGenTextures(1, t, 0)
@@ -222,6 +269,7 @@ class VideoRenderer(private val onDecoderSurface: (Surface) -> Unit) : SurfaceTe
             surfaceTexture.updateTexImage()
             surfaceTexture.getTransformMatrix(texMatrix)
             hasFrame = true
+            imageMode = false
         }
         pending?.let {
             videoW = it.first; videoH = it.second; placement = it.third
@@ -249,16 +297,21 @@ class VideoRenderer(private val onDecoderSurface: (Surface) -> Unit) : SurfaceTe
                 l, top, 0f, 1f,
                 rt, top, 1f, 1f,
             ))
-            GLES20.glUseProgram(program)
+            val img = imageMode
+            val prog = if (img) imageProgram else program
+            val pos = if (img) imgPos else aPos
+            val tex = if (img) imgTex else aTex
+            GLES20.glUseProgram(prog)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texId)
+            if (img) GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, imageTexId)
+            else GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texId)
             verts.position(0)
-            GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 16, verts)
-            GLES20.glEnableVertexAttribArray(aPos)
+            GLES20.glVertexAttribPointer(pos, 2, GLES20.GL_FLOAT, false, 16, verts)
+            GLES20.glEnableVertexAttribArray(pos)
             verts.position(2)
-            GLES20.glVertexAttribPointer(aTex, 2, GLES20.GL_FLOAT, false, 16, verts)
-            GLES20.glEnableVertexAttribArray(aTex)
-            GLES20.glUniformMatrix4fv(uTexM, 1, false, texMatrix, 0)
+            GLES20.glVertexAttribPointer(tex, 2, GLES20.GL_FLOAT, false, 16, verts)
+            GLES20.glEnableVertexAttribArray(tex)
+            GLES20.glUniformMatrix4fv(if (img) imgTexM else uTexM, 1, false, if (img) flipY else texMatrix, 0)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         }
         EGL14.eglSwapBuffers(display, window)
@@ -273,7 +326,7 @@ class VideoRenderer(private val onDecoderSurface: (Surface) -> Unit) : SurfaceTe
         windowRef = null
     }
 
-    private fun buildProgram(): Int {
+    private fun buildProgram(external: Boolean): Int {
         val vs = compile(GLES20.GL_VERTEX_SHADER, """
             attribute vec4 aPos;
             attribute vec4 aTex;
@@ -284,10 +337,17 @@ class VideoRenderer(private val onDecoderSurface: (Surface) -> Unit) : SurfaceTe
                 vTex = (uTexM * aTex).xy;
             }
         """.trimIndent())
-        val fs = compile(GLES20.GL_FRAGMENT_SHADER, """
+        val fs = compile(GLES20.GL_FRAGMENT_SHADER, if (external) """
             #extension GL_OES_EGL_image_external : require
             precision mediump float;
             uniform samplerExternalOES sTex;
+            varying vec2 vTex;
+            void main() {
+                gl_FragColor = texture2D(sTex, vTex);
+            }
+        """.trimIndent() else """
+            precision mediump float;
+            uniform sampler2D sTex;
             varying vec2 vTex;
             void main() {
                 gl_FragColor = texture2D(sTex, vTex);

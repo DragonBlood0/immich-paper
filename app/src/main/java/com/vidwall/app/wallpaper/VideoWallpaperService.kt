@@ -18,7 +18,9 @@ import com.vidwall.app.model.VideoItem
 import com.vidwall.app.playback.Controller
 import com.vidwall.app.playback.Scheduler
 import com.vidwall.app.playback.Scheduler.Plan
+import com.vidwall.app.render.ImageLoader
 import com.vidwall.app.render.VideoRenderer
+import java.util.concurrent.Executors
 
 class VideoWallpaperService : WallpaperService() {
 
@@ -29,6 +31,9 @@ class VideoWallpaperService : WallpaperService() {
         private var renderer: VideoRenderer? = null
         private var decoderSurface: Surface? = null
         private var player: MediaPlayer? = null
+        /** The current item is an image that is shown (or being decoded). */
+        private var imageShown = false
+        private var loadToken = 0
         private var prepared = false
         private var current: VideoItem? = null
         private var plan = Plan.LOOP_FOREVER
@@ -117,7 +122,7 @@ class VideoWallpaperService : WallpaperService() {
                 return
             }
             val newPlan = Scheduler.plan(s, target)
-            if (current?.id == target.id && player != null) {
+            if (current?.id == target.id && (player != null || imageShown)) {
                 current = target
                 renderer?.setVideo(target, newVideo = false) // placement may have been edited
                 applyVolume()
@@ -136,6 +141,10 @@ class VideoWallpaperService : WallpaperService() {
             plan = p
             startedAt = SystemClock.elapsedRealtime()
             renderer?.setVideo(v, newVideo = true)
+            if (v.image) {
+                showImage(v)
+                return
+            }
             val mp = MediaPlayer()
             player = mp
             try {
@@ -189,14 +198,15 @@ class VideoWallpaperService : WallpaperService() {
 
         private fun onTick() {
             val s = Store.state
-            val p = player ?: return
+            val p = player
+            if (p == null && !imageShown) return
             if (!Scheduler.playlistActive(s)) return
             val pl = s.activePlaylist()!!
             val elapsed = SystemClock.elapsedRealtime() - startedAt
             val interval = pl.intervalMs
             when (plan) {
                 Plan.SWITCH_AT_INTERVAL -> if (elapsed >= interval) { advance(false); return }
-                Plan.LOOP_THEN_FINISH -> if (elapsed >= interval && p.isLooping) p.isLooping = false
+                Plan.LOOP_THEN_FINISH -> if (p != null && elapsed >= interval && p.isLooping) p.isLooping = false
                 else -> Unit
             }
             // Time of day: leave a video once its time window is over (unless it is playing in full).
@@ -250,8 +260,35 @@ class VideoWallpaperService : WallpaperService() {
             player?.let { runCatching { it.reset(); it.release() } }
             player = null
             prepared = false
+            imageShown = false
+            loadToken++
+        }
+
+        /** Decode the image off the main thread, then hand it to the renderer. */
+        private fun showImage(v: VideoItem) {
+            imageShown = true
+            val token = ++loadToken
+            val ctx = applicationContext
+            imageIo.execute {
+                val bmp = ImageLoader.load(ctx, Uri.parse(v.uri), ImageLoader.WALLPAPER_MAX)
+                main.post {
+                    if (token != loadToken || current?.id != v.id) return@post
+                    if (bmp == null) {
+                        Log.w(TAG, "cannot open image ${v.name}")
+                        imageShown = false
+                        onPlaybackError()
+                        return@post
+                    }
+                    errorStreak = 0
+                    renderer?.showImage(bmp, v.width.takeIf { it > 0 } ?: bmp.width, v.height.takeIf { it > 0 } ?: bmp.height, v.placement)
+                }
+            }
         }
     }
 
-    companion object { private const val TAG = "VideoWallpaper" }
+    companion object {
+        private const val TAG = "VideoWallpaper"
+        /** Decodes wallpaper images (shared by all engines: home and lock screen). */
+        private val imageIo = Executors.newSingleThreadExecutor()
+    }
 }
