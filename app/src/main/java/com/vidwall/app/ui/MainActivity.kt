@@ -207,6 +207,36 @@ class MainActivity : AppCompatActivity() {
         status = findViewById(R.id.statusText)
         applyBtn = findViewById(R.id.applyBtn)
         doubleTap = findViewById(R.id.doubleTapSwitch)
+        val versionText = findViewById<TextView>(R.id.versionText)
+        fun updateVersionText() {
+            versionText.text = "You have version ${Updater.installedVersion(this)}. " + if (Store.state.inAppUpdates)
+                "Updates download and install from inside the app (Android asks you to confirm each one). Only this project's GitHub releases signed with the same key are accepted."
+            else "Checks the app's GitHub releases and tells you if there's a newer version; the download page opens in your browser and you install it yourself."
+        }
+        updateVersionText()
+        findViewById<View>(R.id.revokeBtn).setOnClickListener { Updater.openInstallPermission(this) }
+        findViewById<MaterialSwitch>(R.id.inAppUpdateSwitch).apply {
+            isChecked = Store.state.inAppUpdates
+            setOnCheckedChangeListener { sw, on ->
+                if (on == Store.state.inAppUpdates) return@setOnCheckedChangeListener
+                if (!on) {
+                    Store.state.inAppUpdates = false; Store.save(); updateVersionText(); updateCaution()
+                    Updater.offerRevoke(this@MainActivity) // take the user to Android's screen to remove the permission
+                    return@setOnCheckedChangeListener
+                }
+                // Opt-in only after reading the risks.
+                Updater.showRiskDialog(this@MainActivity, onCancel = { sw.isChecked = false }) {
+                    Store.state.inAppUpdates = true; Store.save(); updateVersionText(); updateCaution()
+                }
+            }
+        }
+        updateCaution()
+        findViewById<MaterialButton>(R.id.updateBtn).let { b ->
+            b.setOnClickListener {
+                b.isEnabled = false; b.text = "Checking…"
+                Updater.check(this) { b.isEnabled = true; b.text = "Check for updates" }
+            }
+        }
         findViewById<MaterialSwitch>(R.id.fullThumbsSwitch).apply {
             isChecked = Store.state.fullThumbs
             setOnCheckedChangeListener { _, on ->
@@ -375,6 +405,26 @@ class MainActivity : AppCompatActivity() {
                 clearSelection()
             }
             .show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Updater.resume(this) // back from "allow installs from this app"
+        updateCaution() // the permission may have changed in Android's settings
+    }
+
+    /** Red note under "Install updates inside the app", plus "Remove permission" when the switch is off but Android still allows installs. */
+    private fun updateCaution() {
+        val row = findViewById<View>(R.id.updateCautionRow) ?: return
+        val allowed = Updater.canInstall(this) && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
+        val on = Store.state.inAppUpdates
+        row.visibility = if (on || allowed) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.updateCaution).text = when {
+            on && allowed -> "⚠ In-app updates are on and Immich Paper is allowed to install apps."
+            on -> "⚠ In-app updates are on: updates are downloaded and installed from inside the app."
+            else -> "⚠ Immich Paper is still allowed to install apps."
+        }
+        findViewById<View>(R.id.revokeBtn).visibility = if (!on && allowed) View.VISIBLE else View.GONE
     }
 
     override fun onStart() {

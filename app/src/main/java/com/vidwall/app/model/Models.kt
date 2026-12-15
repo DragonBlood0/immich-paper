@@ -228,6 +228,8 @@ class AppState {
     val albums = mutableListOf<Album>()
     /** Thumbnails at the picture's full resolution (sharper, more memory) instead of tile size. */
     var fullThumbs = false
+    /** "Install updates inside the app" (off: the update check only opens the download page). */
+    var inAppUpdates = false
     /** Video used when the playlist is off. */
     var activeVideoId: String? = null
     /** 0 = muted (default). */
@@ -250,6 +252,7 @@ class AppState {
         .put("activePlaylist", activePlaylistId ?: JSONObject.NULL)
         .put("albums", JSONArray().apply { albums.forEach { put(it.toJson()) } })
         .put("fullThumbs", fullThumbs)
+        .put("inAppUpdates", inAppUpdates)
 
     companion object {
         fun fromJson(o: JSONObject): AppState {
@@ -262,6 +265,7 @@ class AppState {
             s.picker = o.optInt("picker", PICK_ASK).coerceIn(PICK_ASK, PICK_FILES)
             o.optJSONArray("albums")?.let { a -> for (i in 0 until a.length()) s.albums.add(Album.fromJson(a.getJSONObject(i))) }
             s.fullThumbs = o.optBoolean("fullThumbs")
+            s.inAppUpdates = o.optBoolean("inAppUpdates")
             val arr = o.optJSONArray("playlists")
             if (arr != null) {
                 for (i in 0 until arr.length()) s.playlists.add(PlaylistSettings.fromJson(arr.getJSONObject(i)))

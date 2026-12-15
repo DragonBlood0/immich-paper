@@ -5,6 +5,11 @@
 
     <!-- Immich library: talks to the user's own Immich server. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!--
+      Only used when the user turns on "Install updates inside the app" (off by default). Even then Android
+      does nothing until the user also allows "Install unknown apps" for this app, and confirms every install.
+    -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".App"
@@ -125,5 +130,14 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_info" />
         </receiver>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
     </application>
 </manifest>

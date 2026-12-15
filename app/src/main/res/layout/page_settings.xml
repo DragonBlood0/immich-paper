@@ -109,5 +109,57 @@
             android:layout_marginTop="8dp"
             android:text="You can also skip with the buttons in the bar at the bottom, by long-pressing the app icon (Next / Random wallpaper), or with the “Next wallpaper” and “Random wallpaper” Quick Settings tiles."
             android:textAppearance="?attr/textAppearanceBodySmall" />
+
+        <TextView style="@style/SectionTitle" android:text="Updates" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/updateBtn"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Check for updates" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/inAppUpdateSwitch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Install updates inside the app" />
+
+        <!-- Red caution, shown while in-app updates are on or the install permission is still allowed. -->
+        <LinearLayout
+            android:id="@+id/updateCautionRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/updateCaution"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="?attr/colorError"
+                android:textSize="12sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/revokeBtn"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:paddingHorizontal="8dp"
+                android:text="Remove permission"
+                android:textColor="?attr/colorError"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/versionText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textAppearance="?attr/textAppearanceBodySmall" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>
