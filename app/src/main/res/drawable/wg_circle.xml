@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The big round button in the middle (Symfonium-style), tinted from code on Android 12+. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#40000000">
+    <item>
+        <shape android:shape="oval"><solid android:color="#FFAAC7FF" /></shape>
+    </item>
+</ripple>

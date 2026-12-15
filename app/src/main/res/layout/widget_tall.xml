@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Narrow and tall: centred title/subtitle, seek strip and controls. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
-    android:background="@drawable/wg_clip"
-    android:clipToOutline="true"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="@drawable/wg_clip"
+    android:clipToOutline="true">
 
     <ImageView
         android:id="@+id/wBgImg"
@@ -20,121 +21,123 @@
         android:layout_height="match_parent"
         android:contentDescription="@null"
         android:scaleType="fitXY"
-        android:alpha="0.9"
         android:src="@drawable/wg_bg"
-        android:tint="#FF1B1D24" />
+        android:tint="#FF293042" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:gravity="center"
         android:orientation="vertical"
-        android:paddingHorizontal="10dp"
-        android:paddingVertical="4dp">
-
-        <LinearLayout
-            android:id="@+id/wBody"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/wPlaylist"
-                android:text="My playlist"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="#FFB8C4FF"
-                android:textSize="12sp" />
-
-            <TextView
-                    android:id="@+id/wTitle"
-                android:text="Now playing"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="marquee"
-                android:singleLine="true"
-                    android:marqueeRepeatLimit="marquee_forever"
-                    android:scrollHorizontally="true"
-                    android:focusable="true"
-                    android:focusableInTouchMode="true"
-                android:textColor="#FFFFFFFF"
-                android:textSize="14sp"
-                android:textStyle="bold" >
-                    <requestFocus />
-                </TextView>
-        </LinearLayout>
-        <!-- Played position; ten invisible tap zones on top jump to that part of the video. -->
-        <FrameLayout
-            android:id="@+id/wSeekBox"
-            android:layout_width="match_parent"
-            android:layout_height="18dp"
-            android:visibility="gone">
-
-            <ProgressBar
-                android:id="@+id/wSeek"
-                style="@android:style/Widget.ProgressBar.Horizontal"
-                android:layout_width="match_parent"
-                android:layout_height="4dp"
-                android:layout_gravity="center_vertical"
-                android:max="1000"
-                android:progress="0"
-                android:progressDrawable="@drawable/wg_seek" />
+        android:padding="10dp">
 
             <LinearLayout
+                android:id="@+id/wBody"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="horizontal">
-                <FrameLayout android:id="@+id/wSeek0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
-                <FrameLayout android:id="@+id/wSeek1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
-                <FrameLayout android:id="@+id/wSeek2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
-                <FrameLayout android:id="@+id/wSeek3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
-                <FrameLayout android:id="@+id/wSeek4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
-                <FrameLayout android:id="@+id/wSeek5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
-                <FrameLayout android:id="@+id/wSeek6" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
-                <FrameLayout android:id="@+id/wSeek7" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
-                <FrameLayout android:id="@+id/wSeek8" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
-                <FrameLayout android:id="@+id/wSeek9" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/wTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="marquee"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:gravity="center"
+                    android:marqueeRepeatLimit="marquee_forever"
+                    android:scrollHorizontally="true"
+                    android:singleLine="true"
+                    android:text="Now playing"
+                    android:textColor="#FFE3E2E9"
+                    android:textSize="18sp"
+                    android:textStyle="bold">
+                    <requestFocus />
+                </TextView>
+                <TextView
+                    android:id="@+id/wPlaylist"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="Playlist"
+                    android:textColor="#FFC5C6D0"
+                    android:textSize="13sp" />
             </LinearLayout>
-        </FrameLayout>
 
+            <!-- Played position; ten invisible tap zones on top jump to that part of the video. -->
+            <FrameLayout
+                android:id="@+id/wSeekBox"
+                android:layout_width="match_parent"
+                android:layout_height="16dp"
+                android:visibility="gone">
 
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:orientation="horizontal">
+                <ProgressBar
+                    android:id="@+id/wSeek"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="3dp"
+                    android:layout_gravity="center_vertical"
+                    android:max="1000"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/wg_seek" />
 
-            <ImageButton
-                android:id="@+id/wPrev"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:background="@drawable/wg_btn"
-                android:contentDescription="Previous video"
-                android:padding="8dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/wg_prev" />
-            <ImageButton
-                android:id="@+id/wMute"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:background="@drawable/wg_btn"
-                android:contentDescription="Mute or unmute"
-                android:padding="8dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/wg_volume_off" />
-            <ImageButton
-                android:id="@+id/wNext"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:background="@drawable/wg_btn"
-                android:contentDescription="Next video"
-                android:padding="8dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/wg_next" />
-        </LinearLayout>
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="horizontal">
+                    <FrameLayout android:id="@+id/wSeek0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                    <FrameLayout android:id="@+id/wSeek1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                    <FrameLayout android:id="@+id/wSeek2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                    <FrameLayout android:id="@+id/wSeek3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                    <FrameLayout android:id="@+id/wSeek4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                    <FrameLayout android:id="@+id/wSeek5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                    <FrameLayout android:id="@+id/wSeek6" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                    <FrameLayout android:id="@+id/wSeek7" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                    <FrameLayout android:id="@+id/wSeek8" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                    <FrameLayout android:id="@+id/wSeek9" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                </LinearLayout>
+            </FrameLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/wPrev"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
+                    android:background="@drawable/wg_btn"
+                    android:contentDescription="Previous"
+                    android:padding="6dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/wg_prev" />
+                <FrameLayout android:layout_width="10dp" android:layout_height="1dp" />
+                <ImageButton
+                    android:id="@+id/wMute"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/wg_circle"
+                    android:contentDescription="Mute or unmute"
+                    android:padding="9dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/wg_volume_off" />
+                <FrameLayout android:layout_width="10dp" android:layout_height="1dp" />
+                <ImageButton
+                    android:id="@+id/wNext"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
+                    android:background="@drawable/wg_btn"
+                    android:contentDescription="Next"
+                    android:padding="6dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/wg_next" />
+            </LinearLayout>
     </LinearLayout>
 </FrameLayout>

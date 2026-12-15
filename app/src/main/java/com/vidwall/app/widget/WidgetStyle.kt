@@ -13,23 +13,33 @@ data class WidgetStyle(
     /** Background (or tint) colour, RGB. */
     val color: Int = DEFAULT_COLOR,
     /** 0..100: opacity of the colour layer. */
-    val opacity: Int = 90,
+    val opacity: Int = 100,
     /** 0..100: blur strength of the video background. */
     val blur: Int = 60,
     /** "auto", "light" or "dark" text and icons. */
     val text: String = "auto",
+    /** Show the seek strip (videos). */
+    val showSeek: Boolean = true,
+    /** Show the name of a playing image / video. */
+    val showImageName: Boolean = true,
+    val showVideoName: Boolean = true,
+    /** How often the blurred background follows the wallpaper: "smooth", "balanced" or "saver". */
+    val liveRate: String = "smooth",
 ) {
     fun save(ctx: Context) {
         prefs(ctx).edit()
             .putBoolean("video", videoBackground).putInt("color", color).putInt("opacity", opacity)
-            .putInt("blur", blur).putString("text", text).apply()
+            .putInt("blur", blur).putString("text", text)
+            .putBoolean("seek", showSeek).putBoolean("imgName", showImageName).putBoolean("vidName", showVideoName)
+            .putString("rate", liveRate).apply()
     }
 
     companion object {
-        const val DEFAULT_COLOR = 0x1B1D24
+        const val DEFAULT_COLOR = 0x293042 // Symfonium-like slate blue
+        private const val OLD_DEFAULT_COLOR = 0x1B1D24
 
         val SWATCHES = intArrayOf(
-            0x1B1D24, 0x000000, 0x3C3F4A, 0xFFFFFF, 0xE9E3F5,
+            0x293042, 0x1B1D24, 0x000000, 0x3C3F4A, 0xFFFFFF, 0xE9E3F5,
             0x2B3A67, 0x4A2B67, 0x0E4D4A, 0x1F5130, 0x6B3A12, 0x6E1E2B,
         )
 
@@ -38,8 +48,13 @@ data class WidgetStyle(
         fun load(ctx: Context): WidgetStyle {
             val p = prefs(ctx)
             return WidgetStyle(
-                p.getBoolean("video", false), p.getInt("color", DEFAULT_COLOR), p.getInt("opacity", 90),
+                p.getBoolean("video", false),
+                // The old default colour/opacity move to the new defaults (a colour the user picked stays).
+                p.getInt("color", DEFAULT_COLOR).let { if (it == OLD_DEFAULT_COLOR) DEFAULT_COLOR else it },
+                p.getInt("opacity", 100).let { if (it == 90 && p.getInt("color", DEFAULT_COLOR) == OLD_DEFAULT_COLOR) 100 else it },
                 p.getInt("blur", 60), p.getString("text", "auto") ?: "auto",
+                p.getBoolean("seek", true), p.getBoolean("imgName", true), p.getBoolean("vidName", true),
+                p.getString("rate", "smooth") ?: "smooth",
             )
         }
 

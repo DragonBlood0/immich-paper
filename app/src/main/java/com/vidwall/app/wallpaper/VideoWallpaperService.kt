@@ -138,6 +138,8 @@ class VideoWallpaperService : WallpaperService() {
 
         override fun onVisibilityChanged(visible: Boolean) {
             visibleNow = visible
+            main.removeCallbacks(shotLoop)
+            if (visible && !isPreview) main.postDelayed(shotLoop, 300)
             if (visible) {
                 sync()
                 // A still image is not redrawn by new frames: draw it again now (and once more after
@@ -304,6 +306,23 @@ class VideoWallpaperService : WallpaperService() {
             if (v != null && v.trimmed) PlaybackBus.publish(v.id, pos - v.sectionStart(), v.playLengthMs)
             else PlaybackBus.publish(v?.id, pos, dur)
             NowPlayingWidget.updateProgress(applicationContext)
+        }
+
+        /** Feed the widgets' blurred background with what the wallpaper really shows (visible only). */
+        private fun publishSnapshot() {
+            if (!visibleNow || isPreview) return
+            if (!NowPlayingWidget.wantsWallpaperShots(applicationContext)) return
+            val still = if (imageShown) current?.id else null
+            if (still != null && NowPlayingWidget.hasShotOf(still)) return // a still image: one copy is enough
+            renderer?.snapshot(480) { bmp -> if (bmp != null) NowPlayingWidget.onWallpaperShot(applicationContext, bmp, still) }
+        }
+
+        /** Snapshots for the widgets' blurred background, at the speed chosen in Widget appearance. */
+        private val shotLoop = object : Runnable {
+            override fun run() {
+                publishSnapshot()
+                if (visibleNow) main.postDelayed(this, NowPlayingWidget.shotIntervalMs(applicationContext))
+            }
         }
 
         private fun onTick() {

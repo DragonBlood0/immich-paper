@@ -157,6 +157,18 @@ class VideoRenderer(private val onDecoderSurface: (Surface) -> Unit) : SurfaceTe
         gl.post { draw() }
     }
 
+    /**
+     * A small copy (long side [maxSide]) of exactly what the wallpaper shows now: placement, rotation and
+     * mirror included. Used for the widgets' blurred background. [cb] runs on the main thread (null if
+     * nothing is shown yet).
+     */
+    fun snapshot(maxSide: Int, cb: (Bitmap?) -> Unit) {
+        gl.post {
+            val bmp = runCatching { readSmall(maxSide) }.onFailure { Log.w(TAG, "snapshot failed", it) }.getOrNull()
+            main.post { cb(bmp) }
+        }
+    }
+
     fun clear() {
         gl.post { hasFrame = false; imageMode = false; pending = null; draw() }
     }
@@ -204,6 +216,8 @@ class VideoRenderer(private val onDecoderSurface: (Surface) -> Unit) : SurfaceTe
                     if (texId != 0) GLES20.glDeleteTextures(1, intArrayOf(texId), 0)
                     if (imageProgram != 0) GLES20.glDeleteProgram(imageProgram)
                     if (imageTexId != 0) GLES20.glDeleteTextures(1, intArrayOf(imageTexId), 0)
+                    if (fbo != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(fbo), 0)
+                    if (fboTex != 0) GLES20.glDeleteTextures(1, intArrayOf(fboTex), 0)
                     EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
                     if (pbuffer != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, pbuffer)
                     EGL14.eglDestroyContext(display, context)
@@ -289,7 +303,63 @@ class VideoRenderer(private val onDecoderSurface: (Surface) -> Unit) : SurfaceTe
         GLES20.glViewport(0, 0, sw, sh)
         GLES20.glClearColor(0f, 0f, 0f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
-        if (hasFrame) {
+        if (hasFrame) drawQuad()
+        EGL14.eglSwapBuffers(display, window)
+    }
+
+    // Offscreen target for snapshot().
+    private var fbo = 0
+    private var fboTex = 0
+    private var fboW = 0
+    private var fboH = 0
+
+    private fun readSmall(maxSide: Int): Bitmap? {
+        if (context == EGL14.EGL_NO_CONTEXT || released || !hasFrame || sw <= 0 || sh <= 0) return null
+        val k = maxSide.toFloat() / maxOf(sw, sh)
+        val w = (sw * k).toInt().coerceAtLeast(1)
+        val h = (sh * k).toInt().coerceAtLeast(1)
+        val target = if (window != EGL14.EGL_NO_SURFACE) window else pbuffer
+        if (!EGL14.eglMakeCurrent(display, target, target, context)) return null
+        if (fbo == 0 || fboW != w || fboH != h) {
+            if (fbo != 0) {
+                GLES20.glDeleteFramebuffers(1, intArrayOf(fbo), 0)
+                GLES20.glDeleteTextures(1, intArrayOf(fboTex), 0)
+            }
+            val t = IntArray(1)
+            GLES20.glGenTextures(1, t, 0)
+            fboTex = t[0]
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboTex)
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glGenFramebuffers(1, t, 0)
+            fbo = t[0]
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo)
+            GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, fboTex, 0)
+            fboW = w; fboH = h
+        }
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo)
+        try {
+            GLES20.glViewport(0, 0, w, h)
+            GLES20.glClearColor(0f, 0f, 0f, 1f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+            drawQuad()
+            val buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
+            GLES20.glReadPixels(0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+            buf.rewind()
+            val raw = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            raw.copyPixelsFromBuffer(buf)
+            // GL rows run bottom-up.
+            val flip = android.graphics.Matrix().apply { preScale(1f, -1f) }
+            return Bitmap.createBitmap(raw, 0, 0, w, h, flip, false).also { if (it !== raw) raw.recycle() }
+        } finally {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        }
+    }
+
+    /** The current frame / image as a quad (NDC, so it fits any viewport). */
+    private fun drawQuad() {
+        run {
             // Mode, position, rotation and mirror (same maths as the editor preview).
             val g = Layout.geometry(placement, videoW, videoH, sw, sh)
             verts.clear()
@@ -313,7 +383,6 @@ class VideoRenderer(private val onDecoderSurface: (Surface) -> Unit) : SurfaceTe
             GLES20.glUniformMatrix4fv(if (img) imgTexM else uTexM, 1, false, if (img) flipY else texMatrix, 0)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         }
-        EGL14.eglSwapBuffers(display, window)
     }
 
     private fun destroyWindow() {

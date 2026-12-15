@@ -93,11 +93,17 @@ class WidgetStyleActivity : AppCompatActivity() {
         findViewById<View>(R.id.textAuto).setOnClickListener { update(style.copy(text = "auto")) }
         findViewById<View>(R.id.textLight).setOnClickListener { update(style.copy(text = "light")) }
         findViewById<View>(R.id.textDark).setOnClickListener { update(style.copy(text = "dark")) }
+        findViewById<View>(R.id.rateSmooth).setOnClickListener { update(style.copy(liveRate = "smooth")) }
+        findViewById<View>(R.id.rateBalanced).setOnClickListener { update(style.copy(liveRate = "balanced")) }
+        findViewById<View>(R.id.rateSaver).setOnClickListener { update(style.copy(liveRate = "saver")) }
         modeGroup.isSaveEnabled = false
         textGroup.isSaveEnabled = false
         opacitySlider.addOnChangeListener { _, v, fromUser -> if (fromUser) update(style.copy(opacity = v.roundToInt())) }
         blurSlider.addOnChangeListener { _, v, fromUser -> if (fromUser) update(style.copy(blur = v.roundToInt())) }
         findViewById<View>(R.id.resetStyle).setOnClickListener { update(WidgetStyle()) }
+        showSwitch(R.id.showSeekSwitch) { s, on -> s.copy(showSeek = on) }
+        showSwitch(R.id.showVideoNameSwitch) { s, on -> s.copy(showVideoName = on) }
+        showSwitch(R.id.showImageNameSwitch) { s, on -> s.copy(showImageName = on) }
 
         bindControls()
         renderPreview()
@@ -117,6 +123,12 @@ class WidgetStyleActivity : AppCompatActivity() {
         }
     }
 
+    private fun showSwitch(id: Int, change: (WidgetStyle, Boolean) -> WidgetStyle) {
+        findViewById<com.google.android.material.materialswitch.MaterialSwitch>(id).setOnCheckedChangeListener { _, on ->
+            if (!binding) update(change(style, on))
+        }
+    }
+
     private fun update(s: WidgetStyle) {
         style = s
         style.save(this)
@@ -129,6 +141,12 @@ class WidgetStyleActivity : AppCompatActivity() {
         binding = true
         modeGroup.check(if (style.videoBackground) R.id.modeVideo else R.id.modeColor)
         textGroup.check(when (style.text) { "light" -> R.id.textLight; "dark" -> R.id.textDark; else -> R.id.textAuto })
+        findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.rateGroup).check(
+            when (style.liveRate) { "balanced" -> R.id.rateBalanced; "saver" -> R.id.rateSaver; else -> R.id.rateSmooth },
+        )
+        findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.showSeekSwitch).isChecked = style.showSeek
+        findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.showVideoNameSwitch).isChecked = style.showVideoName
+        findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.showImageNameSwitch).isChecked = style.showImageName
         opacitySlider.value = (style.opacity / 5 * 5).toFloat()
         opacityLabel.text = "${style.opacity}%"
         blurSlider.value = (style.blur / 5 * 5).toFloat()

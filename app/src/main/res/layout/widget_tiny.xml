@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Tiny: just the controls. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
-    android:background="@drawable/wg_clip"
-    android:clipToOutline="true"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="@drawable/wg_clip"
+    android:clipToOutline="true">
 
     <ImageView
         android:id="@+id/wBgImg"
@@ -20,9 +21,8 @@
         android:layout_height="match_parent"
         android:contentDescription="@null"
         android:scaleType="fitXY"
-        android:alpha="0.9"
         android:src="@drawable/wg_bg"
-        android:tint="#FF1B1D24" />
+        android:tint="#FF293042" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -30,32 +30,35 @@
         android:gravity="center"
         android:orientation="horizontal"
         android:padding="4dp">
-            <ImageButton
-                android:id="@+id/wPrev"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:background="@drawable/wg_btn"
-                android:contentDescription="Previous video"
-                android:padding="6dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/wg_prev" />
-            <ImageButton
-                android:id="@+id/wMute"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:background="@drawable/wg_btn"
-                android:contentDescription="Mute or unmute"
-                android:padding="6dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/wg_volume_off" />
-            <ImageButton
-                android:id="@+id/wNext"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:background="@drawable/wg_btn"
-                android:contentDescription="Next video"
-                android:padding="6dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/wg_next" />
+
+                <ImageButton
+                    android:id="@+id/wPrev"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="@drawable/wg_btn"
+                    android:contentDescription="Previous"
+                    android:padding="6dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/wg_prev" />
+                <FrameLayout android:layout_width="6dp" android:layout_height="1dp" />
+                <ImageButton
+                    android:id="@+id/wMute"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:background="@drawable/wg_circle"
+                    android:contentDescription="Mute or unmute"
+                    android:padding="8dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/wg_volume_off" />
+                <FrameLayout android:layout_width="6dp" android:layout_height="1dp" />
+                <ImageButton
+                    android:id="@+id/wNext"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="@drawable/wg_btn"
+                    android:contentDescription="Next"
+                    android:padding="6dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/wg_next" />
     </LinearLayout>
 </FrameLayout>

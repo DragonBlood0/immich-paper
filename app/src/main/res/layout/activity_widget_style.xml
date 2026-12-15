@@ -157,6 +157,47 @@
                         android:gravity="end"
                         android:textAppearance="?attr/textAppearanceBodyLarge" />
                 </LinearLayout>
+
+                <TextView style="@style/SectionTitle" android:text="Follow the video" />
+
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/rateGroup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/rateSmooth"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Smooth" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/rateBalanced"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Balanced" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/rateSaver"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Saver" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="How often the blur follows a playing video: about 15, 5 or 1 times a second. Smoother uses more battery. Tap an empty spot on each widget once so the blur lines up with the wallpaper behind it."
+                    android:textAppearance="?attr/textAppearanceBodySmall" />
             </LinearLayout>
 
             <TextView style="@style/SectionTitle" android:text="Text and icons" />
@@ -192,6 +233,26 @@
                     android:layout_weight="1"
                     android:text="Dark" />
             </com.google.android.material.button.MaterialButtonToggleGroup>
+
+            <TextView style="@style/SectionTitle" android:text="Show" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/showSeekSwitch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Seek bar (videos)" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/showVideoNameSwitch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Video name" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/showImageNameSwitch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Image name" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/resetStyle"
