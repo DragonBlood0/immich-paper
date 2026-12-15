@@ -43,6 +43,7 @@ class NowPlayingWidget : AppWidgetProvider() {
 
     override fun onDeleted(ctx: Context, ids: IntArray) {
         for (id in ids) {
+            lastViews.remove(id)
             WidgetPlace.forget(ctx, id)
             WidgetStyle.forget(ctx, id)
         }
@@ -55,6 +56,8 @@ class NowPlayingWidget : AppWidgetProvider() {
             return
         }
         Store.init(ctx)
+        // Every button tap also tells us where the widget is (for the blurred / glass background).
+        learnPlace(ctx, intent)
         when (action) {
             ACT_NEXT -> Controller.skip(ctx, false)
             ACT_PREV -> Controller.previous(ctx)
@@ -62,14 +65,7 @@ class NowPlayingWidget : AppWidgetProvider() {
             ACT_VOL_UP -> stepVolume(ctx, +0.1f)
             ACT_VOL_DOWN -> stepVolume(ctx, -0.1f)
             ACT_LOCATE -> {
-                // A tap on an empty part of the widget: its bounds on screen place the blurred background.
-                val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
-                val r = intent.sourceBounds
-                if (id != 0 && r != null && !r.isEmpty) {
-                    val first = WidgetPlace.get(ctx, id) == null
-                    WidgetPlace.save(ctx, id, r)
-                    if (first) android.widget.Toast.makeText(ctx, "Background lined up with the wallpaper", android.widget.Toast.LENGTH_SHORT).show()
-                }
+                // A tap on an empty part of the widget (its place was learned above).
                 updateAll(ctx)
                 return
             }
@@ -191,10 +187,22 @@ class NowPlayingWidget : AppWidgetProvider() {
                     val layout = legacyLayout(opts)
                     val rv = build(layout)
                     // Blurred background: a tap on an empty spot tells us where the widget is.
-                    rv.setOnClickPendingIntent(R.id.wBg, locateIntent(app, id))
-                    if (style.videoBackground && WidgetPlace.get(app, id) == null && layout != R.layout.widget_tiny) {
-                        rv.setTextViewText(R.id.wPlaylist, "Tap an empty spot to line up the background")
+                    // Taps also report where on screen they landed: the buttons (and empty spots) are wired
+                    // per widget so any normal use teaches us the widget's place — no setup step.
+                    rv.setOnClickPendingIntent(R.id.wBg, tapIntent(app, ACT_LOCATE, id, R.id.wBg, 0))
+                    rv.setOnClickPendingIntent(R.id.wPrev, tapIntent(app, ACT_PREV, id, R.id.wPrev, 1))
+                    rv.setOnClickPendingIntent(R.id.wNext, tapIntent(app, ACT_NEXT, id, R.id.wNext, 2))
+                    rv.setOnClickPendingIntent(R.id.wMute, tapIntent(app, ACT_MUTE, id, R.id.wMute, 3))
+                    if (layout == R.layout.widget_large) {
+                        rv.setOnClickPendingIntent(R.id.wVolUp, tapIntent(app, ACT_VOL_UP, id, R.id.wVolUp, 4))
+                        rv.setOnClickPendingIntent(R.id.wVolDown, tapIntent(app, ACT_VOL_DOWN, id, R.id.wVolDown, 5))
                     }
+                    if (layout == R.layout.widget_large || layout == R.layout.widget_medium || layout == R.layout.widget_tall) {
+                        SEEK_ZONES.forEachIndexed { i, z ->
+                            rv.setOnClickPendingIntent(z, tapIntent(app, ACT_SEEK, id, z, 10 + i) { putExtra(EXTRA_FRACTION, i / 10f) })
+                        }
+                    }
+                    lastViews[id] = rv
                     if (layout == R.layout.widget_large || layout == R.layout.widget_medium || layout == R.layout.widget_tall) {
                         val f = PlaybackBus.fraction(Controller.current()?.id) ?: 0f
                         val (bar, track) = seekColors(style.color, dark)
@@ -535,13 +543,78 @@ class NowPlayingWidget : AppWidgetProvider() {
             return (wDp * d).roundToInt().coerceAtLeast(8) to (hDp * d).roundToInt().coerceAtLeast(8)
         }
 
-        private fun locateIntent(ctx: Context, id: Int): PendingIntent =
-            // Mutable so the launcher can add the tapped view's bounds; explicit target, so that's safe.
+        private const val EXTRA_VIEW = "view"
+
+        /** The views last sent to each widget: laid out again to find where a tapped button sits in it. */
+        private val lastViews = java.util.concurrent.ConcurrentHashMap<Int, RemoteViews>()
+
+        /**
+         * A button's action for widget [id] that also carries where the tap was. Mutable so the launcher
+         * can add the tapped view's screen bounds; the target is our own receiver, so that's safe.
+         */
+        private fun tapIntent(ctx: Context, act: String, id: Int, view: Int, slot: Int, extra: Intent.() -> Unit = {}): PendingIntent =
             PendingIntent.getBroadcast(
-                ctx, 10_000 + id,
-                Intent(ctx, NowPlayingWidget::class.java).setAction(ACT_LOCATE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
+                ctx, 100_000 + id * 32 + slot,
+                Intent(ctx, NowPlayingWidget::class.java).setAction(act)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra(EXTRA_VIEW, view).apply(extra),
                 PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
+
+        /**
+         * Android never says where a widget is on the screen, but a tap carries the screen bounds of the
+         * view tapped. Lay out the same views at the widget's size to see where that view sits inside it,
+         * and from that, where the whole widget is. Runs on every tap, so a moved widget is picked up again.
+         */
+        private fun learnPlace(ctx: Context, intent: Intent) {
+            val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
+            val vid = intent.getIntExtra(EXTRA_VIEW, 0)
+            val b = intent.sourceBounds ?: return
+            if (id == 0 || vid == 0 || b.isEmpty) return
+            if (vid == R.id.wBg) { WidgetPlace.save(ctx, id, b); return } // the whole widget
+            val rv = lastViews[id] ?: return
+            val app = ctx.applicationContext
+            runCatching {
+                val (w, h) = launcherSizePx(app, AppWidgetManager.getInstance(app).getAppWidgetOptions(id))
+                val root = rv.apply(app, android.widget.FrameLayout(app))
+                root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, w, h)
+                val t = root.findViewById<View>(vid) ?: return
+                if (t.width <= 0 || t.height <= 0) return
+                var x = 0f
+                var y = 0f
+                var v: View = t
+                while (v !== root) {
+                    x += v.left
+                    y += v.top
+                    v = v.parent as? View ?: return
+                }
+                // If the launcher draws the widget scaled, the tapped view's real size tells us by how much.
+                val scale = b.width().toFloat() / t.width
+                val left = b.left - x * scale
+                val top = b.top - y * scale
+                WidgetPlace.save(app, id, android.graphics.Rect(left.roundToInt(), top.roundToInt(), (left + w * scale).roundToInt(), (top + h * scale).roundToInt()))
+            }.onFailure { android.util.Log.w("NowPlayingWidget", "couldn't place widget", it) }
+        }
+
+        /** The widget's size from the launcher's numbers (portrait: min width × max height). */
+        private fun launcherSizePx(ctx: Context, opts: Bundle): Pair<Int, Int> {
+            val (dw, dh) = WidgetPlace.screen(ctx)
+            val d = ctx.resources.displayMetrics.density
+            val portrait = dh >= dw
+            // Android 12+: the launcher lists the exact sizes it may show the widget at. Take the one for this
+            // orientation's width with the smallest height (the larger ones are for other screen setups).
+            if (Build.VERSION.SDK_INT >= 31) {
+                @Suppress("DEPRECATION")
+                val sizes = opts.getParcelableArrayList<android.util.SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+                val target = opts.getInt(if (portrait) AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+                sizes?.filter { kotlin.math.abs(it.width - target) < 2f }?.minByOrNull { it.height }?.let {
+                    return (it.width * d).roundToInt().coerceAtLeast(8) to (it.height * d).roundToInt().coerceAtLeast(8)
+                }
+            }
+            val wDp = opts.getInt(if (portrait) AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 300)
+            val hDp = opts.getInt(if (portrait) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 120)
+            return (wDp * d).roundToInt().coerceAtLeast(8) to (hDp * d).roundToInt().coerceAtLeast(8)
+        }
 
         fun ids(ctx: Context): IntArray {
             val app = ctx.applicationContext

@@ -216,7 +216,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="How often the background follows a playing video: about 15, 5 or 1 times a second (a still image is copied once). Smoother uses more battery. Tap an empty spot on each widget once so it lines up with the wallpaper behind it."
+                    android:text="How often the background follows a playing video: about 15, 5 or 1 times a second (a still image is copied once). Smoother uses more battery. It lines up with the wallpaper behind each widget by itself once you've used one of its buttons."
                     android:textAppearance="?attr/textAppearanceBodySmall" />
             </LinearLayout>
 
