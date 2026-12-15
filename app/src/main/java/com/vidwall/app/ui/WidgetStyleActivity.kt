@@ -54,6 +54,8 @@ class WidgetStyleActivity : AppCompatActivity() {
     private lateinit var modeGroup: MaterialButtonToggleGroup
     private lateinit var textGroup: MaterialButtonToggleGroup
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+    /** Which style is edited: a widget's id, or 0 for the default of new widgets. */
+    private var editId = 0
     private val main = Handler(Looper.getMainLooper())
     private var binding = false
 
@@ -65,12 +67,27 @@ class WidgetStyleActivity : AppCompatActivity() {
             // If the user backs out while adding the widget, the launcher cancels the add.
             setResult(RESULT_CANCELED, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
         }
-        style = WidgetStyle.load(this)
+        // Opened from a widget's pencil (or while adding one): edit that widget. From Settings, the
+        // caller passes the widget the user picked, or none for the default used by new widgets.
+        editId = if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) widgetId else 0
+        style = WidgetStyle.load(this, editId)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_widget_style)
         findViewById<View>(R.id.root).padForSystemBars()
-        findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener { finishDone() }
+        findViewById<MaterialToolbar>(R.id.toolbar).apply {
+            setNavigationOnClickListener { finishDone() }
+            subtitle = if (editId == 0) "Default for new widgets" else "This widget: ${NowPlayingWidget.describe(this@WidgetStyleActivity, editId)}"
+        }
+        findViewById<View>(R.id.applyAllStyle).apply {
+            visibility = if (editId != 0 && NowPlayingWidget.ids(this@WidgetStyleActivity).size > 1) View.VISIBLE else View.GONE
+            setOnClickListener {
+                for (id in NowPlayingWidget.ids(this@WidgetStyleActivity)) style.save(this@WidgetStyleActivity, id)
+                style.save(this@WidgetStyleActivity) // and new widgets
+                NowPlayingWidget.updateAll(this@WidgetStyleActivity)
+                android.widget.Toast.makeText(this@WidgetStyleActivity, "All widgets use this look", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
         findViewById<View>(R.id.doneBtn).setOnClickListener { finishDone() }
 
         previewHost = findViewById(R.id.previewHost)
@@ -88,8 +105,12 @@ class WidgetStyleActivity : AppCompatActivity() {
 
         buildSwatches()
         // Click listeners (not "checked changed"): only real taps change the style, never a state restore.
-        findViewById<View>(R.id.modeColor).setOnClickListener { update(style.copy(videoBackground = false)) }
-        findViewById<View>(R.id.modeVideo).setOnClickListener { update(style.copy(videoBackground = true)) }
+        findViewById<View>(R.id.modeColor).setOnClickListener { update(style.copy(videoBackground = false, glass = false)) }
+        findViewById<View>(R.id.modeVideo).setOnClickListener { update(style.copy(videoBackground = true, glass = false)) }
+        // Glass wants only a light tint: lower a strong one when switching to it.
+        findViewById<View>(R.id.modeGlass).setOnClickListener {
+            update(style.copy(videoBackground = true, glass = true, opacity = if (style.glass) style.opacity else minOf(style.opacity, 15)))
+        }
         findViewById<View>(R.id.textAuto).setOnClickListener { update(style.copy(text = "auto")) }
         findViewById<View>(R.id.textLight).setOnClickListener { update(style.copy(text = "light")) }
         findViewById<View>(R.id.textDark).setOnClickListener { update(style.copy(text = "dark")) }
@@ -131,7 +152,7 @@ class WidgetStyleActivity : AppCompatActivity() {
 
     private fun update(s: WidgetStyle) {
         style = s
-        style.save(this)
+        style.save(this, editId)
         bindControls()
         renderPreview()
         NowPlayingWidget.updateAll(this)
@@ -139,7 +160,7 @@ class WidgetStyleActivity : AppCompatActivity() {
 
     private fun bindControls() {
         binding = true
-        modeGroup.check(if (style.videoBackground) R.id.modeVideo else R.id.modeColor)
+        modeGroup.check(if (!style.videoBackground) R.id.modeColor else if (style.glass) R.id.modeGlass else R.id.modeVideo)
         textGroup.check(when (style.text) { "light" -> R.id.textLight; "dark" -> R.id.textDark; else -> R.id.textAuto })
         findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.rateGroup).check(
             when (style.liveRate) { "balanced" -> R.id.rateBalanced; "saver" -> R.id.rateSaver; else -> R.id.rateSmooth },
@@ -154,9 +175,12 @@ class WidgetStyleActivity : AppCompatActivity() {
         blurBox.visibility = if (style.videoBackground) View.VISIBLE else View.GONE
         colorTitle.text = if (style.videoBackground) "Tint colour" else "Colour"
         opacityTitle.text = if (style.videoBackground) "Tint strength" else "Opacity"
-        modeHint.text = if (style.videoBackground) {
-            "Shows the playing video, blurred, behind the widget. It changes with the video. " +
-                "(Android widgets can't blur what is behind them on the home screen.)"
+        modeHint.text = if (style.videoBackground && style.glass) {
+            "Liquid glass: the wallpaper behind the widget, seen through clear glass — bent at the edges, " +
+                "with light catching the rim. Works with images and videos, and moves with a playing video."
+        } else if (style.videoBackground) {
+            "The wallpaper right behind the widget — image or video — blurred like frosted glass. " +
+                "It moves with a playing video."
         } else {
             "A solid colour. Lower the opacity to let the wallpaper show through."
         }

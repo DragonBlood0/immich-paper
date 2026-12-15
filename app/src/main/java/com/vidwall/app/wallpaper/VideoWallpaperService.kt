@@ -172,6 +172,15 @@ class VideoWallpaperService : WallpaperService() {
             }
         }
 
+        /** Home screen pages being swiped: move the widgets' blurred / glass backgrounds along. */
+        override fun onOffsetsChanged(xOffset: Float, yOffset: Float, xStep: Float, yStep: Float, xPixels: Int, yPixels: Int) {
+            super.onOffsetsChanged(xOffset, yOffset, xStep, yStep, xPixels, yPixels)
+            if (isPreview) return
+            val moved = xOffset != com.vidwall.app.widget.WidgetPlace.xOffset
+            com.vidwall.app.widget.WidgetPlace.setOffset(xOffset, xStep)
+            if (moved && visibleNow) NowPlayingWidget.onScroll(applicationContext)
+        }
+
         override fun onTouchEvent(event: MotionEvent) {
             if (Store.state.doubleTapNext) gestures.onTouchEvent(event)
         }
@@ -313,9 +322,15 @@ class VideoWallpaperService : WallpaperService() {
             if (!visibleNow || isPreview) return
             if (!NowPlayingWidget.wantsWallpaperShots(applicationContext)) return
             val still = if (imageShown) current?.id else null
-            if (still != null && NowPlayingWidget.hasShotOf(still)) return // a still image: one copy is enough
-            renderer?.snapshot(480) { bmp -> if (bmp != null) NowPlayingWidget.onWallpaperShot(applicationContext, bmp, still) }
+            if (still != stillSeen) { stillSeen = still; stillSince = SystemClock.elapsedRealtime() }
+            // A still image needs copying only once, but keep going briefly while it is first drawn.
+            if (still != null && NowPlayingWidget.hasShotOf(still) &&
+                SystemClock.elapsedRealtime() - stillSince > 1500) return
+            renderer?.snapshot(NowPlayingWidget.shotSize(applicationContext)) { bmp -> if (bmp != null) NowPlayingWidget.onWallpaperShot(applicationContext, bmp, still) }
         }
+
+        private var stillSeen: String? = null
+        private var stillSince = 0L
 
         /** Snapshots for the widgets' blurred background, at the speed chosen in Widget appearance. */
         private val shotLoop = object : Runnable {

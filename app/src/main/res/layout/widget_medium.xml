@@ -15,6 +15,13 @@
         android:scaleType="centerCrop"
         android:visibility="gone" />
 
+    <!-- Live blurred / glass background (a one-item list, refreshed on its own). -->
+    <AdapterViewFlipper
+        android:id="@+id/wBgList"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <ImageView
         android:id="@+id/wBg"
         android:layout_width="match_parent"
@@ -23,6 +30,15 @@
         android:scaleType="fitXY"
         android:src="@drawable/wg_bg"
         android:tint="#FF293042" />
+
+    <!-- Liquid glass: the edge highlight (drawn once per size). -->
+    <ImageView
+        android:id="@+id/wGlass"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:visibility="gone" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -102,6 +118,14 @@
                     android:max="1000"
                     android:progress="0"
                     android:progressDrawable="@drawable/wg_seek" />
+
+                <!-- On the home screen the strip comes through this one-item list (see BgService). -->
+                <AdapterViewFlipper
+                    android:id="@+id/wSeekList"
+                    android:layout_width="match_parent"
+                    android:layout_height="3dp"
+                    android:layout_gravity="center_vertical"
+                    android:visibility="gone" />
 
                 <LinearLayout
                     android:layout_width="match_parent"

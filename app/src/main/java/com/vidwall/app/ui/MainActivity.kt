@@ -247,7 +247,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         applyBtn.setOnClickListener { applyLiveWallpaper() }
-        findViewById<View>(R.id.widgetStyleBtn).setOnClickListener { startActivity(Intent(this, WidgetStyleActivity::class.java)) }
+        findViewById<View>(R.id.widgetStyleBtn).setOnClickListener { chooseWidgetToStyle() }
         findViewById<View>(R.id.pickerBtn).setOnClickListener {
             MaterialAlertDialogBuilder(this)
                 .setTitle("Add videos and images with")
@@ -487,6 +487,22 @@ class MainActivity : AppCompatActivity() {
     private fun skip(random: Boolean) {
         val v = Controller.skip(this, random)
         if (v == null) Toast.makeText(this, "Add some videos or images first", Toast.LENGTH_SHORT).show()
+    }
+
+    /** Each widget has its own look: pick which one to edit (or the default for new widgets). */
+    private fun chooseWidgetToStyle() {
+        fun open(id: Int) = startActivity(Intent(this, WidgetStyleActivity::class.java).apply {
+            if (id != 0) putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+        })
+        val ids = com.vidwall.app.widget.NowPlayingWidget.ids(this)
+        if (ids.isEmpty()) { open(0); return }
+        val labels = ids.mapIndexed { i, id -> "Widget ${i + 1} (${com.vidwall.app.widget.NowPlayingWidget.describe(this, id)})" } +
+            "Default for new widgets"
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Which widget?")
+            .setItems(labels.toTypedArray()) { _, which -> open(if (which < ids.size) ids[which] else 0) }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun applyLiveWallpaper() {

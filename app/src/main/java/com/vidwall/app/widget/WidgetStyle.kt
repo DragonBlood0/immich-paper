@@ -6,7 +6,7 @@ import android.graphics.Color
 import androidx.core.graphics.ColorUtils
 import kotlin.math.roundToInt
 
-/** How the "Now playing" widget looks. Shared by every placed widget. */
+/** How a "Now playing" widget looks. Each placed widget has its own; new widgets start from the default. */
 data class WidgetStyle(
     /** true: blurred current video behind a colour layer; false: plain colour. */
     val videoBackground: Boolean = false,
@@ -25,13 +25,16 @@ data class WidgetStyle(
     val showVideoName: Boolean = true,
     /** How often the blurred background follows the wallpaper: "smooth", "balanced" or "saver". */
     val liveRate: String = "smooth",
+    /** With [videoBackground]: liquid glass (lens-bent edges and a highlight) instead of a frosted blur. */
+    val glass: Boolean = false,
 ) {
-    fun save(ctx: Context) {
-        prefs(ctx).edit()
+    /** Save for widget [id], or as the default for new widgets when [id] is 0. */
+    fun save(ctx: Context, id: Int = 0) {
+        prefs(ctx, id).edit()
             .putBoolean("video", videoBackground).putInt("color", color).putInt("opacity", opacity)
             .putInt("blur", blur).putString("text", text)
             .putBoolean("seek", showSeek).putBoolean("imgName", showImageName).putBoolean("vidName", showVideoName)
-            .putString("rate", liveRate).apply()
+            .putString("rate", liveRate).putBoolean("glass", glass).apply()
     }
 
     companion object {
@@ -43,10 +46,16 @@ data class WidgetStyle(
             0x2B3A67, 0x4A2B67, 0x0E4D4A, 0x1F5130, 0x6B3A12, 0x6E1E2B,
         )
 
-        private fun prefs(ctx: Context) = ctx.getSharedPreferences("widget_style", Context.MODE_PRIVATE)
+        /** "widget_style" holds the default (and what all widgets shared before v1.10). */
+        private fun prefs(ctx: Context, id: Int = 0) =
+            ctx.getSharedPreferences(if (id == 0) "widget_style" else "widget_style_$id", Context.MODE_PRIVATE)
 
-        fun load(ctx: Context): WidgetStyle {
-            val p = prefs(ctx)
+        /** Whether widget [id] has its own style yet. */
+        fun hasOwn(ctx: Context, id: Int) = id != 0 && prefs(ctx, id).contains("color")
+
+        /** The style of widget [id] (the default until it has its own); [id] 0 = the default. */
+        fun load(ctx: Context, id: Int = 0): WidgetStyle {
+            val p = prefs(ctx, if (hasOwn(ctx, id)) id else 0)
             return WidgetStyle(
                 p.getBoolean("video", false),
                 // The old default colour/opacity move to the new defaults (a colour the user picked stays).
@@ -55,7 +64,38 @@ data class WidgetStyle(
                 p.getInt("blur", 60), p.getString("text", "auto") ?: "auto",
                 p.getBoolean("seek", true), p.getBoolean("imgName", true), p.getBoolean("vidName", true),
                 p.getString("rate", "smooth") ?: "smooth",
+                p.getBoolean("glass", false),
             )
+        }
+
+        /**
+         * The round button / seek colour from the widget's [color]: the same hue, light on light-text widgets
+         * (like light blue on slate blue) or deep on dark-text widgets. Greys stay neutral.
+         */
+        fun accent(color: Int, dark: Boolean): Int {
+            val hsl = FloatArray(3)
+            ColorUtils.colorToHSL(color or (0xFF shl 24), hsl)
+            val neutral = hsl[1] < 0.08f || hsl[2] < 0.04f || hsl[2] > 0.97f
+            hsl[1] = if (neutral) 0.06f else hsl[1].coerceIn(0.8f, 1f)
+            hsl[2] = if (dark) 0.38f else 0.82f
+            return ColorUtils.HSLToColor(hsl)
+        }
+
+        /** The icon colour on the round button: a deep shade of the same hue (white on a deep button). */
+        fun onAccent(color: Int, dark: Boolean): Int {
+            if (dark) return 0xFFFFFFFF.toInt()
+            val hsl = FloatArray(3)
+            ColorUtils.colorToHSL(color or (0xFF shl 24), hsl)
+            hsl[1] = hsl[1].coerceAtMost(0.5f)
+            hsl[2] = 0.2f
+            return ColorUtils.HSLToColor(hsl)
+        }
+
+        /** Forget a removed widget's style. */
+        fun forget(ctx: Context, id: Int) {
+            if (id == 0) return
+            prefs(ctx, id).edit().clear().apply()
+            runCatching { ctx.deleteSharedPreferences("widget_style_$id") }
         }
 
         /** Blur by shrinking hard, box-blurring the small image and scaling it back up smoothly. */
