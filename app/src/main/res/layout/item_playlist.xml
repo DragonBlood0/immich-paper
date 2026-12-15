@@ -51,6 +51,14 @@
         android:src="@drawable/ic_equalizer"
         app:tint="?attr/colorPrimary" />
 
+    <!-- Shown in select mode instead of the play button. -->
+    <com.google.android.material.checkbox.MaterialCheckBox
+        android:id="@+id/plCheck"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:contentDescription="Select playlist"
+        android:visibility="gone" />
+
     <ImageButton
         android:id="@+id/plPlay"
         android:layout_width="48dp"

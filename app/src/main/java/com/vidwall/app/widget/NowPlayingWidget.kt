@@ -16,17 +16,16 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import com.vidwall.app.R
 import com.vidwall.app.data.Store
 import com.vidwall.app.model.VideoItem
 import com.vidwall.app.playback.Controller
+import com.vidwall.app.playback.PlaybackBus
 import com.vidwall.app.playback.Scheduler
 import com.vidwall.app.ui.EditorActivity
 import com.vidwall.app.ui.MainActivity
-import com.vidwall.app.ui.PlaylistDetailActivity
 import com.vidwall.app.ui.Thumbs
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
@@ -55,6 +54,10 @@ class NowPlayingWidget : AppWidgetProvider() {
             ACT_MUTE -> toggleMute(ctx)
             ACT_VOL_UP -> stepVolume(ctx, +0.1f)
             ACT_VOL_DOWN -> stepVolume(ctx, -0.1f)
+            ACT_SEEK -> {
+                PlaybackBus.seek(intent.getFloatExtra(EXTRA_FRACTION, 0f))
+                return
+            }
         }
         // Store.save() (called by the actions) refreshes every widget.
     }
@@ -66,7 +69,7 @@ class NowPlayingWidget : AppWidgetProvider() {
             prefs.edit().putFloat("vol_${v.id}", v.volume).apply()
             v.volume = 0f
         } else {
-            v.volume = prefs.getFloat("vol_${v.id}", 0.5f).coerceIn(0.1f, 1f)
+            v.volume = prefs.getFloat("vol_${v.id}", 0.2f).coerceIn(0.1f, 1f)
         }
         Store.save()
     }
@@ -84,6 +87,32 @@ class NowPlayingWidget : AppWidgetProvider() {
         private const val ACT_MUTE = PREFIX + "MUTE"
         private const val ACT_VOL_UP = PREFIX + "VOL_UP"
         private const val ACT_VOL_DOWN = PREFIX + "VOL_DOWN"
+        private const val ACT_SEEK = PREFIX + "SEEK"
+        private const val EXTRA_FRACTION = "fraction"
+        private val SEEK_ZONES = intArrayOf(
+            R.id.wSeek0, R.id.wSeek1, R.id.wSeek2, R.id.wSeek3, R.id.wSeek4,
+            R.id.wSeek5, R.id.wSeek6, R.id.wSeek7, R.id.wSeek8, R.id.wSeek9,
+        )
+
+        /**
+         * Move the seek strip of every placed widget to the played position (partial update: only the
+         * progress bar changes). Called about once a second by the wallpaper while it is visible.
+         */
+        fun updateProgress(ctx: Context) {
+            val app = ctx.applicationContext
+            val mgr = AppWidgetManager.getInstance(app)
+            val ids = mgr.getAppWidgetIds(ComponentName(app, NowPlayingWidget::class.java))
+            if (ids.isEmpty()) return
+            val f = PlaybackBus.fraction(Controller.current()?.id) ?: return
+            val value = (f * 1000).roundToInt()
+            for (id in ids) {
+                val layout = legacyLayout(mgr.getAppWidgetOptions(id))
+                if (layout != R.layout.widget_large && layout != R.layout.widget_tall) continue
+                val rv = RemoteViews(app.packageName, layout)
+                rv.setProgressBar(R.id.wSeek, 1000, value, false)
+                runCatching { mgr.partiallyUpdateAppWidget(id, rv) }
+            }
+        }
 
         private val exec = Executors.newSingleThreadExecutor()
         private val main = Handler(Looper.getMainLooper())
@@ -109,7 +138,7 @@ class NowPlayingWidget : AppWidgetProvider() {
             val video = Controller.current(s)
             val pl = s.activePlaylist()?.takeIf { Scheduler.playlistActive(s) }
             val playlistText = when {
-                pl != null -> pl.name
+                pl != null -> "Playlist: ${pl.name}"
                 video != null -> if (video.image) "Single image" else "Single video"
                 else -> "Immich Paper"
             }
@@ -126,18 +155,9 @@ class NowPlayingWidget : AppWidgetProvider() {
                 val mgr = AppWidgetManager.getInstance(app)
                 for (id in ids) {
                     val build = { layout: Int -> views(app, layout, playlistText, titleText, volume, video?.image != true, thumb, bodyIntent, look) }
-                    val rv = if (Build.VERSION.SDK_INT >= 31) {
-                        RemoteViews(
-                            mapOf(
-                                SizeF(100f, 40f) to build(R.layout.widget_tiny),
-                                SizeF(230f, 40f) to build(R.layout.widget_wide),
-                                SizeF(100f, 85f) to build(R.layout.widget_tall),
-                                SizeF(230f, 130f) to build(R.layout.widget_large),
-                            ),
-                        )
-                    } else {
-                        build(legacyLayout(mgr.getAppWidgetOptions(id)))
-                    }
+                    // One layout per widget, picked from its current size (re-pushed when resized), so the
+                    // once-a-second progress updates can merge into it.
+                    val rv = build(legacyLayout(mgr.getAppWidgetOptions(id)))
                     runCatching { mgr.updateAppWidget(id, rv) }
                 }
             }
@@ -152,7 +172,7 @@ class NowPlayingWidget : AppWidgetProvider() {
             val bg = if (style.videoBackground && frame != null) WidgetStyle.blurred(frame, style.blur) else null
             val look = Look(style, bg, WidgetStyle.darkContent(style, frame?.let { WidgetStyle.averageColor(it) }))
             return views(
-                ctx, R.layout.widget_large, pl?.name ?: when { video == null -> "Immich Paper"; video.image -> "Single image"; else -> "Single video" },
+                ctx, R.layout.widget_large, pl?.name?.let { "Playlist: $it" } ?: when { video == null -> "Immich Paper"; video.image -> "Single image"; else -> "Single video" },
                 video?.name ?: "Nothing yet", video?.volume ?: 0f, video?.image != true, frame?.let { rounded(it, 160) },
                 openIntent(ctx, pl?.id, video), look,
             )
@@ -180,6 +200,20 @@ class NowPlayingWidget : AppWidgetProvider() {
                 rv.setTextViewText(R.id.wPlaylist, playlist)
                 rv.setTextViewText(R.id.wTitle, title)
                 rv.setOnClickPendingIntent(R.id.wBody, body)
+            }
+            if (layout == R.layout.widget_large || layout == R.layout.widget_tall) {
+                // Seek strip: videos only.
+                // Only while this app's wallpaper is running: otherwise nothing plays and it couldn't move.
+                rv.setViewVisibility(R.id.wSeekBox, if (sound && wallpaperRunning(ctx)) View.VISIBLE else View.GONE)
+                val f = PlaybackBus.fraction(Controller.current()?.id) ?: 0f
+                rv.setProgressBar(R.id.wSeek, 1000, (f * 1000).roundToInt(), false)
+                SEEK_ZONES.forEachIndexed { i, id ->
+                    rv.setOnClickPendingIntent(id, PendingIntent.getBroadcast(
+                        ctx, 20 + i,
+                        Intent(ctx, NowPlayingWidget::class.java).setAction(ACT_SEEK).putExtra(EXTRA_FRACTION, i / 10f),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    ))
+                }
             }
             if (layout == R.layout.widget_large) {
                 val pct = (volume * 100).roundToInt()
@@ -211,6 +245,10 @@ class NowPlayingWidget : AppWidgetProvider() {
             return rv
         }
 
+        private fun wallpaperRunning(ctx: Context) = runCatching {
+            android.app.WallpaperManager.getInstance(ctx).wallpaperInfo?.packageName == ctx.packageName
+        }.getOrDefault(false)
+
         /** Resolved appearance for one push. */
         class Look(val style: WidgetStyle, val bg: Bitmap?, val dark: Boolean)
 
@@ -233,6 +271,10 @@ class NowPlayingWidget : AppWidgetProvider() {
                 rv.setTextColor(R.id.wTitle, main)
                 rv.setTextColor(R.id.wPlaylist, accent)
             }
+            if ((layout == R.layout.widget_large || layout == R.layout.widget_tall) && Build.VERSION.SDK_INT >= 31) {
+                rv.setColorStateList(R.id.wSeek, "setProgressTintList", android.content.res.ColorStateList.valueOf(main))
+                rv.setColorStateList(R.id.wSeek, "setProgressBackgroundTintList", android.content.res.ColorStateList.valueOf(main and 0x00FFFFFF or 0x40000000))
+            }
             if (layout == R.layout.widget_large) {
                 rv.setTextColor(R.id.wVol, soft)
                 rv.setInt(R.id.wVolUp, "setColorFilter", main)
@@ -247,11 +289,16 @@ class NowPlayingWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
 
-        /** Tapping the text: open the playing playlist, or the current video's preview. */
+        /**
+         * Tapping the text: open the playing playlist (double tap: the playing item's editor),
+         * or the current video's preview.
+         */
         private fun openIntent(ctx: Context, playlistId: String?, video: VideoItem?): PendingIntent {
+            if (playlistId != null) {
+                return PendingIntent.getActivity(ctx, 11, WidgetTapActivity.intent(ctx), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            }
             val home = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             val stack = when {
-                playlistId != null -> arrayOf(home, Intent(ctx, PlaylistDetailActivity::class.java).putExtra(PlaylistDetailActivity.EXTRA_ID, playlistId))
                 video != null -> arrayOf(home, Intent(ctx, EditorActivity::class.java).putExtra(EditorActivity.EXTRA_ID, video.id))
                 else -> arrayOf(home)
             }

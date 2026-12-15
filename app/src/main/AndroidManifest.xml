@@ -42,6 +42,16 @@
             android:name=".ui.PlaylistDetailActivity"
             android:exported="false" />
 
+        <!-- Invisible: tells a single tap on the widget from a double tap. -->
+        <activity
+            android:name=".widget.WidgetTapActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:noHistory="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <activity
             android:name=".ui.ImmichSettingsActivity"
             android:exported="false"

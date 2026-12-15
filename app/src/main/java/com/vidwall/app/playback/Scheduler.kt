@@ -22,7 +22,12 @@ object Scheduler {
         LOOP_THEN_FINISH,
         /** Longer than the interval but allowed to play full: play once, then switch. */
         PLAY_ONCE,
+        /** Longer than the play-in-full maximum: play for that maximum (at least the interval), then switch. */
+        SWITCH_AT_LIMIT,
     }
+
+    /** How long a video over the play-in-full maximum plays: the maximum, but never less than the interval. */
+    fun cutAfterMs(p: PlaylistSettings): Long = maxOf(p.limitMs, p.intervalMs)
 
     private val bag = ArrayDeque<String>()
     private var bagOwner: String? = null
@@ -41,10 +46,12 @@ object Scheduler {
     fun playlistActive(s: AppState): Boolean =
         s.activePlaylist()?.entries?.any { Store.video(it.videoId) != null } == true
 
-    /** True if the "play full only below N minutes" rule says this video gets skipped. */
-    fun tooLong(p: PlaylistSettings, durationMs: Long): Boolean =
-        p.playFull && p.limitEnabled && p.policy == LongVideoPolicy.SKIP &&
-            durationMs > p.intervalMs && durationMs > p.limitMs
+    /**
+     * Videos are never skipped for being long any more (the "skip" choice was removed): a video over the
+     * play-in-full limit is cut at the interval instead. Kept so callers stay simple.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun tooLong(p: PlaylistSettings, durationMs: Long): Boolean = false
 
     /** Entries allowed right now, by the time-of-day rule. */
     private fun candidates(p: PlaylistSettings, minute: Int): List<PlaylistEntry> {
@@ -59,7 +66,7 @@ object Scheduler {
     /** Candidates minus skipped long videos (if everything would be skipped, keep them all). */
     fun pool(p: PlaylistSettings, minute: Int = nowMinute()): List<PlaylistEntry> {
         val c = candidates(p, minute)
-        val ok = c.filter { !tooLong(p, Store.video(it.videoId)!!.durationMs) }
+        val ok = c.filter { !tooLong(p, Store.video(it.videoId)!!.playLengthMs) }
         return ok.ifEmpty { c }
     }
 
@@ -96,11 +103,11 @@ object Scheduler {
         if (!playlistActive(s)) return Plan.LOOP_FOREVER
         if (v.image) return Plan.SWITCH_AT_INTERVAL // a still image simply stays for the interval
         val p = s.activePlaylist()!!
-        val d = v.durationMs
+        val d = v.playLengthMs // only the chosen section plays
         if (!p.playFull || d <= 0) return Plan.SWITCH_AT_INTERVAL
         if (d <= p.intervalMs) return Plan.LOOP_THEN_FINISH
-        // Over the limit: CUT policy, or SKIP but nothing else was playable.
-        if (p.limitEnabled && d > p.limitMs) return Plan.SWITCH_AT_INTERVAL
+        // Over the maximum: play for the maximum length, then go on.
+        if (p.limitEnabled && d > p.limitMs) return Plan.SWITCH_AT_LIMIT
         return Plan.PLAY_ONCE
     }
 }

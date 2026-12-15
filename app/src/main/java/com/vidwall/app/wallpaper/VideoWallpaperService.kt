@@ -16,6 +16,8 @@ import com.vidwall.app.data.Store
 import com.vidwall.app.model.PlayOrder
 import com.vidwall.app.model.VideoItem
 import com.vidwall.app.playback.Controller
+import com.vidwall.app.playback.PlaybackBus
+import com.vidwall.app.widget.NowPlayingWidget
 import com.vidwall.app.playback.Scheduler
 import com.vidwall.app.playback.Scheduler.Plan
 import com.vidwall.app.render.ImageLoader
@@ -42,11 +44,46 @@ class VideoWallpaperService : WallpaperService() {
         private var visibleNow = false
         private var errorStreak = 0
         private var lastMinuteChecked = -1
+        /**
+         * Whether the video should start over at its end. Android's own looping only knows whole videos,
+         * so it is used only when the whole video plays; a section is looped by [sectionWatch].
+         */
+        private var loopWanted = true
+        /** Jumps back to the section start (or ends the item) when a trimmed video reaches its section end. */
+        private val sectionWatch = object : Runnable {
+            override fun run() {
+                val p = player
+                val v = current
+                if (p != null && prepared && v != null && v.trimmed) {
+                    val pos = runCatching { p.currentPosition.toLong() }.getOrDefault(0L)
+                    if (runCatching { p.isPlaying }.getOrDefault(false) && pos >= v.sectionEnd() - 40) onCompleted()
+                    main.postDelayed(this, 80)
+                }
+            }
+        }
         private lateinit var gestures: GestureDetector
         private val power by lazy { getSystemService(POWER_SERVICE) as android.os.PowerManager }
         private var screenReceiver: android.content.BroadcastReceiver? = null
 
         private val storeListener: () -> Unit = { sync() }
+        /** The widget's seek strip: jump the video to a fraction of its length. */
+        private val seeker: (Float) -> Unit = { f ->
+            main.post {
+                val p = player
+                val v = current
+                if (p != null && v != null && prepared && p.duration > 0) {
+                    // Within the chosen section.
+                    val start = if (v.trimmed) v.sectionStart() else 0L
+                    val len = if (v.trimmed) v.playLengthMs else p.duration.toLong()
+                    seek(p, start + (f * len).toLong())
+                    publishProgress()
+                }
+            }
+        }
+
+        private fun seek(p: MediaPlayer, ms: Long) {
+            runCatching { p.seekTo(ms, MediaPlayer.SEEK_CLOSEST) }
+        }
         private val tick = object : Runnable {
             override fun run() {
                 onTick()
@@ -58,6 +95,7 @@ class VideoWallpaperService : WallpaperService() {
             super.onCreate(surfaceHolder)
             Store.init(applicationContext)
             Store.addListener(storeListener)
+            PlaybackBus.addSeeker(seeker)
             gestures = GestureDetector(applicationContext, object : GestureDetector.SimpleOnGestureListener() {
                 override fun onDoubleTap(e: MotionEvent): Boolean {
                     if (Store.state.doubleTapNext) advance(false)
@@ -138,6 +176,7 @@ class VideoWallpaperService : WallpaperService() {
 
         override fun onDestroy() {
             Store.removeListener(storeListener)
+            PlaybackBus.removeSeeker(seeker)
             screenReceiver?.let { runCatching { unregisterReceiver(it) } }
             screenReceiver = null
             main.removeCallbacksAndMessages(null)
@@ -169,7 +208,14 @@ class VideoWallpaperService : WallpaperService() {
                 applyVolume()
                 if (newPlan != plan) {
                     plan = newPlan
-                    applyLooping()
+                }
+                applyLooping() // the section may have been edited too
+                player?.let { p ->
+                    if (prepared && target.trimmed) {
+                        val pos = runCatching { p.currentPosition.toLong() }.getOrDefault(0L)
+                        if (pos < target.sectionStart() || pos >= target.sectionEnd()) seek(p, target.sectionStart())
+                        main.removeCallbacks(sectionWatch); main.post(sectionWatch)
+                    }
                 }
                 updateRunState() // the background setting may have changed
                 return
@@ -205,6 +251,12 @@ class VideoWallpaperService : WallpaperService() {
                     prepared = true
                     errorStreak = 0
                     if (v.durationMs <= 0 && it.duration > 0) v.durationMs = it.duration.toLong()
+                    applyLooping()
+                    if (v.trimmed) {
+                        seek(it, v.sectionStart())
+                        main.removeCallbacks(sectionWatch)
+                        main.post(sectionWatch)
+                    }
                     if (shouldPlay()) it.start()
                 }
                 mp.setOnVideoSizeChangedListener { m, w, h ->
@@ -231,14 +283,31 @@ class VideoWallpaperService : WallpaperService() {
         private fun applyLooping() {
             val p = player ?: return
             val interval = Store.state.activePlaylist()?.intervalMs ?: Long.MAX_VALUE
-            p.isLooping = when (plan) {
+            loopWanted = when (plan) {
                 Plan.PLAY_ONCE -> false
                 Plan.LOOP_THEN_FINISH -> SystemClock.elapsedRealtime() - startedAt < interval
                 else -> true
             }
+            // A section loops by seeking back (sectionWatch / onCompleted), never with the player's own loop.
+            p.isLooping = loopWanted && current?.trimmed != true
+        }
+
+        /** Tell the widget how far the video is (only from the visible engine, about once a second). */
+        private fun publishProgress() {
+            val p = player ?: return
+            if (!prepared || !visibleNow || isPreview) return
+            val dur = runCatching { p.duration.toLong() }.getOrDefault(0L)
+            if (dur <= 0) return
+            val pos = runCatching { p.currentPosition.toLong() }.getOrDefault(0L)
+            val v = current
+            // The widget shows progress through the section that plays.
+            if (v != null && v.trimmed) PlaybackBus.publish(v.id, pos - v.sectionStart(), v.playLengthMs)
+            else PlaybackBus.publish(v?.id, pos, dur)
+            NowPlayingWidget.updateProgress(applicationContext)
         }
 
         private fun onTick() {
+            publishProgress()
             val s = Store.state
             val p = player
             if (p == null && !imageShown) return
@@ -248,7 +317,11 @@ class VideoWallpaperService : WallpaperService() {
             val interval = pl.intervalMs
             when (plan) {
                 Plan.SWITCH_AT_INTERVAL -> if (elapsed >= interval) { advance(false); return }
-                Plan.LOOP_THEN_FINISH -> if (p != null && elapsed >= interval && p.isLooping) p.isLooping = false
+                Plan.SWITCH_AT_LIMIT -> if (elapsed >= Scheduler.cutAfterMs(pl)) { advance(false); return }
+                Plan.LOOP_THEN_FINISH -> if (p != null && elapsed >= interval && loopWanted) {
+                    loopWanted = false
+                    p.isLooping = false
+                }
                 else -> Unit
             }
             // Time of day: leave a video once its time window is over (unless it is playing in full).
@@ -262,10 +335,13 @@ class VideoWallpaperService : WallpaperService() {
             }
         }
 
+        /** The video (or its section) reached the end: start over, or go to the next item. */
         private fun onCompleted() {
-            when (plan) {
-                Plan.LOOP_THEN_FINISH, Plan.PLAY_ONCE -> advance(false)
-                else -> player?.let { it.seekTo(0); it.start() }
+            val start = current?.sectionStart() ?: 0L
+            if (loopWanted || (plan != Plan.LOOP_THEN_FINISH && plan != Plan.PLAY_ONCE)) {
+                player?.let { seek(it, start); if (shouldPlay()) it.start() }
+            } else {
+                advance(false)
             }
         }
 
@@ -292,13 +368,14 @@ class VideoWallpaperService : WallpaperService() {
                     sync()
                 } else {
                     applyLooping()
-                    if (prepared && !p.isPlaying && shouldPlay()) { p.seekTo(0); p.start() }
+                    if (prepared && !p.isPlaying && shouldPlay()) { seek(p, current?.sectionStart() ?: 0L); p.start() }
                 }
             }
             // A different video is picked up by the Store listener -> sync().
         }
 
         private fun releasePlayer() {
+            main.removeCallbacks(sectionWatch)
             player?.let { runCatching { it.reset(); it.release() } }
             player = null
             prepared = false

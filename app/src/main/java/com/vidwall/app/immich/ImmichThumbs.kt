@@ -21,19 +21,22 @@ object ImmichThumbs {
     private fun dir(ctx: Context) = File(ctx.cacheDir, "immich_thumbs").apply { mkdirs() }
 
     fun load(iv: ImageView, id: String) {
-        iv.tag = id
-        val hit = mem.get(id)
+        // "Full-resolution thumbnails" setting: Immich's large preview instead of its small thumbnail.
+        val size = if (com.vidwall.app.data.Store.state.fullThumbs) "preview" else "thumbnail"
+        val key = "$id.$size"
+        iv.tag = key
+        val hit = mem.get(key)
         if (hit != null) { iv.setImageBitmap(hit); return }
         iv.setImageDrawable(null)
         val app = iv.context.applicationContext
         pool.execute {
-            val bmp = runCatching { fetch(app, id, "thumbnail") }.getOrNull()
-            if (bmp != null) mem.put(id, bmp)
-            main.post { if (iv.tag == id && bmp != null) iv.setImageBitmap(bmp) }
+            val bmp = runCatching { fetch(app, id, size) }.getOrNull()
+            if (bmp != null) mem.put(key, bmp)
+            main.post { if (iv.tag == key && bmp != null) iv.setImageBitmap(bmp) }
         }
     }
 
-    fun cached(id: String): Bitmap? = mem.get(id)
+    fun cached(id: String): Bitmap? = mem.get("$id.thumbnail") ?: mem.get("$id.preview")
 
     /** Blocking: a thumbnail ("thumbnail", ~250 px) or preview ("preview", ~1440 px) image, disk-cached. */
     fun fetch(ctx: Context, id: String, size: String): Bitmap? {

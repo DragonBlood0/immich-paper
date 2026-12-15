@@ -91,7 +91,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:hint="Minutes"
-                app:suffixText="min">
+                app:suffixText="minutes">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/minutesEdit"
@@ -201,7 +201,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:hint="Maximum length"
-                    app:suffixText="min">
+                    app:suffixText="minutes">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/limitEdit"
@@ -209,30 +209,6 @@
                         android:layout_height="wrap_content"
                         android:inputType="numberDecimal" />
                 </com.google.android.material.textfield.TextInputLayout>
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="Videos longer than the maximum:" />
-
-                <RadioGroup
-                    android:id="@+id/policyGroup"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content">
-
-                    <RadioButton
-                        android:id="@+id/policySkip"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Skip them, play the next video" />
-
-                    <RadioButton
-                        android:id="@+id/policyCut"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Play them, but switch at the interval" />
-                </RadioGroup>
             </LinearLayout>
 
             <TextView

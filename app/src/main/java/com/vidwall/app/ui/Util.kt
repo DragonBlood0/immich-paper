@@ -27,6 +27,15 @@ fun View.padForSystemBars() {
     }
 }
 
+/** Time with tenths of a second, e.g. 1:05.3 (for the trim bar). */
+fun formatPrecise(ms: Long): String {
+    val t = ms.coerceAtLeast(0L)
+    val total = t / 1000
+    val h = total / 3600; val m = (total % 3600) / 60; val s = total % 60
+    val tenth = (t % 1000) / 100
+    return if (h > 0) "%d:%02d:%02d.%d".format(h, m, s, tenth) else "%d:%02d.%d".format(m, s, tenth)
+}
+
 fun formatDuration(ms: Long): String {
     if (ms <= 0) return "?"
     val total = ms / 1000
@@ -38,10 +47,12 @@ fun formatDuration(ms: Long): String {
 fun formatSpan(ms: Long): String {
     val total = ms / 1000
     val h = total / 3600; val m = (total % 3600) / 60; val s = total % 60
+    // Full words, e.g. "1 hour 5 minutes", "30 seconds".
+    fun unit(n: Long, word: String) = "$n $word${if (n == 1L) "" else "s"}"
     return listOfNotNull(
-        if (h > 0) "$h h" else null,
-        if (m > 0) "$m min" else null,
-        if (s > 0 || total == 0L) "$s s" else null,
+        if (h > 0) unit(h, "hour") else null,
+        if (m > 0) unit(m, "minute") else null,
+        if (s > 0 || total == 0L) unit(s, "second") else null,
     ).joinToString(" ")
 }
 
@@ -97,37 +108,113 @@ object VideoProbe {
 }
 
 object Thumbs {
-    private val cache = LruCache<String, Bitmap>(60)
-    private val exec = Executors.newFixedThreadPool(2)
+    /** Sized by memory: full-resolution thumbnails are large. */
+    private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 6 / 1024).toInt()) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024
+    }
+    private val exec = Executors.newFixedThreadPool(3)
     private val main = Handler(Looper.getMainLooper())
 
+    /** Standard thumbnails: the short side at least this many pixels, so tall grid tiles stay sharp. */
+    private const val SHORT_SIDE = 540
+    /** Full-resolution thumbnails are capped here (a 50-megapixel photo would not fit in memory). */
+    private const val FULL_MAX = 4096
+
+    /** Cache key: the item, which frame (the section can change), and the size setting. */
+    private fun key(v: VideoItem) = "${v.id}|${if (v.image) 0 else frameTimeMs(v)}|${if (Store.state.fullThumbs) "full" else "std"}"
+
     fun load(iv: ImageView, v: VideoItem) {
-        iv.tag = v.id
-        cache.get(v.id)?.let { iv.setImageBitmap(it); return }
+        val k = key(v)
+        iv.tag = k
+        cache.get(k)?.let { iv.setImageBitmap(it); return }
         iv.setImageDrawable(null)
         val ctx = iv.context.applicationContext
+        val full = Store.state.fullThumbs
         exec.execute {
-            val bmp = frame(ctx, v)
+            val bmp = frame(ctx, v, full)
             main.post {
-                if (bmp != null) cache.put(v.id, bmp)
-                if (iv.tag == v.id) iv.setImageBitmap(bmp)
+                if (bmp != null) { cache.put(k, bmp); rememberColor(v, bmp) }
+                if (iv.tag == k) iv.setImageBitmap(bmp)
             }
         }
     }
 
     /** Blocking: cached thumbnail or a freshly extracted one. Call off the main thread. */
-    fun bitmap(ctx: Context, v: VideoItem): Bitmap? =
-        cache.get(v.id) ?: frame(ctx.applicationContext, v)?.also { cache.put(v.id, it) }
+    fun bitmap(ctx: Context, v: VideoItem): Bitmap? {
+        val k = key(v)
+        return cache.get(k) ?: frame(ctx.applicationContext, v, Store.state.fullThumbs)?.also { cache.put(k, it) }
+    }
 
-    private fun frame(ctx: Context, v: VideoItem): Bitmap? {
-        if (v.image) return com.vidwall.app.render.ImageLoader.load(ctx, Uri.parse(v.uri), 360)
+    /** Drop cached thumbnails (after the size setting changed). */
+    fun clear() = cache.evictAll()
+
+    /**
+     * Where a video's thumbnail comes from: 10% into the part that plays (its section, if trimmed),
+     * so videos that fade in from black still get a picture.
+     */
+    fun frameTimeMs(v: VideoItem): Long {
+        val len = v.playLengthMs
+        return if (len <= 0) 1000L else v.sectionStart() + len / 10
+    }
+
+    /** Average colour (for colour sorting/filtering), measured once per item from its thumbnail. */
+    fun averageColor(b: Bitmap): Int {
+        val s = Bitmap.createScaledBitmap(b, 16, 16, true)
+        var r = 0L; var g = 0L; var bl = 0L
+        for (y in 0 until 16) for (x in 0 until 16) {
+            val c = s.getPixel(x, y)
+            r += (c shr 16) and 0xFF; g += (c shr 8) and 0xFF; bl += c and 0xFF
+        }
+        if (s !== b) s.recycle()
+        return (0xFF shl 24) or ((r / 256).toInt() shl 16) or ((g / 256).toInt() shl 8) or (bl / 256).toInt()
+    }
+
+    private fun rememberColor(v: VideoItem, b: Bitmap) {
+        if (v.color != 0) return
+        Store.video(v.id)?.let { it.color = averageColor(b); v.color = it.color; colorDirty = true; scheduleSave() }
+    }
+
+    private var colorDirty = false
+    private fun scheduleSave() {
+        main.removeCallbacks(saver)
+        main.postDelayed(saver, 1500) // batch: many tiles measure at once
+    }
+    private val saver = Runnable { if (colorDirty) { colorDirty = false; Store.save() } }
+
+    /** Blocking: measure the colour of every item that has none yet (for the colour sort/filter). */
+    fun measureColors(ctx: Context, items: List<VideoItem>, done: () -> Unit) {
+        val todo = items.filter { it.color == 0 }
+        if (todo.isEmpty()) { done(); return }
+        exec.execute {
+            val found = todo.mapNotNull { v -> frame(ctx.applicationContext, v, false)?.let { v.id to averageColor(it) } }
+            main.post {
+                found.forEach { (id, c) -> Store.video(id)?.color = c }
+                if (found.isNotEmpty()) Store.save()
+                done()
+            }
+        }
+    }
+
+    private fun frame(ctx: Context, v: VideoItem, full: Boolean): Bitmap? {
+        if (v.image) {
+            val maxSide = if (full) FULL_MAX else {
+                // Long side such that the short side reaches SHORT_SIDE.
+                val w = v.width; val h = v.height
+                if (w > 0 && h > 0) (SHORT_SIDE * maxOf(w, h) / minOf(w, h)).coerceAtMost(2400) else 1200
+            }
+            return com.vidwall.app.render.ImageLoader.load(ctx, Uri.parse(v.uri), maxSide)
+        }
         val r = MediaMetadataRetriever()
         return try {
             r.setDataSource(ctx, Uri.parse(v.uri))
-            val at = if (v.durationMs > 2000) 1_000_000L else 0L
-            val f = r.getFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: return null
-            val scale = 360f / maxOf(f.width, f.height)
-            if (scale >= 1f) f else Bitmap.createScaledBitmap(f, (f.width * scale).toInt(), (f.height * scale).toInt(), true)
+            val atUs = frameTimeMs(v) * 1000
+            // CLOSEST gives the exact frame (a keyframe could be the black start again); fall back if it fails.
+            val f = r.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                ?: r.getFrameAtTime(atUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: return null
+            val short = minOf(f.width, f.height)
+            val long = maxOf(f.width, f.height)
+            val scale = if (full) minOf(1f, FULL_MAX.toFloat() / long) else minOf(1f, SHORT_SIDE.toFloat() / short)
+            if (scale >= 1f) f else Bitmap.createScaledBitmap(f, (f.width * scale).toInt().coerceAtLeast(1), (f.height * scale).toInt().coerceAtLeast(1), true)
                 .also { if (it !== f) f.recycle() }
         } catch (e: Exception) {
             null
@@ -142,6 +229,7 @@ fun removeVideosFromApp(ctx: Context, ids: Collection<String>) {
     val s = Store.state
     val gone = s.videos.filter { it.id in ids }
     s.videos.removeAll(gone)
+    s.albums.forEach { a -> a.items.removeAll { it in ids } }
     s.playlists.forEach { p ->
         p.entries.removeAll { it.videoId in ids }
         if (p.currentId in ids) p.currentId = null

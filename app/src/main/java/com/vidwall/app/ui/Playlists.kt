@@ -31,7 +31,7 @@ fun bindCover(cover: View, p: PlaylistSettings) {
 
 fun playlistInfo(p: PlaylistSettings): String {
     val vids = p.entries.mapNotNull { Store.video(it.videoId) }
-    val total = vids.sumOf { it.durationMs }
+    val total = vids.sumOf { it.playLengthMs }
     val n = vids.size
     val imgs = vids.count { it.image }
     val label = when {
@@ -47,8 +47,8 @@ fun openPlaylist(ctx: Context, p: PlaylistSettings) {
 }
 
 /** Ask for a name. [initial] given = rename. */
-fun askPlaylistName(act: Activity, title: String, initial: String, done: (String) -> Unit) {
-    val box = TextInputLayout(act).apply { hint = "Playlist name" }
+fun askPlaylistName(act: Activity, title: String, initial: String, hint: String = "Playlist name", done: (String) -> Unit) {
+    val box = TextInputLayout(act).apply { this.hint = hint }
     val edit = TextInputEditText(box.context).apply { setText(initial); setSelection(initial.length); setSingleLine() }
     box.addView(edit)
     val pad = (20 * act.resources.displayMetrics.density).toInt()

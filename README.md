@@ -7,6 +7,7 @@
 - **Immich**: smart search ("snowy forest at dawn"), albums, favorites, colour / resolution / aspect-ratio filters, random wallpaper.
 - **Live wallpaper**: videos play as the wallpaper with sound control; photos and videos can be cropped, zoomed and moved.
 - **Playlists**: change the wallpaper every N minutes, at exact times, or by time of day; in order or shuffled.
+- **Delete playlists from the Playlist tab**: hold a playlist (or tap **Select** in the top bar) to enter select mode, tick playlists with their checkboxes, then tap the bin. Only the playlists are deleted, not their videos/images.
 - **Home screen widget** with previous / next and volume.
 
 Immich Paper is an independent app. It is not made by or affiliated with the Immich project.
@@ -66,7 +67,10 @@ Your own files: **Videos** or **Images** tab → **Add videos / Add images** →
 - **Tabs**: **Videos**, **Images** (your library), **Immich** (your server), **Playlist**, **Settings**. A now-playing bar with **Previous** / **Next** and a **gear** (settings of the playing playlist) sits above the tabs; tapping it opens the playing playlist (or the item, when no playlist plays).
 - **Preview and editor** (tap any video or image, in any tab), with that item's own settings:
   - scale mode **Fill** (stretch), **Fit** (whole picture), **Cover** (crop to fill; drag to choose the visible part, pinch to zoom), **Free** (drag anywhere, pinch to resize);
+  - **Rotate 90°** (each tap turns it a quarter clockwise), any angle by **twisting with two fingers** (snaps near level), and **Mirror** (left-right). Rotation works in every mode: Cover and Fill zoom in so a tilted picture still covers the screen, Fit shrinks it so all of it stays visible;
   - its own **volume** for videos (default **muted**); default mode is **Cover**;
+  - **Play only a section** (videos): a frame strip like a video editor. Drag the yellow handles to choose where it starts and ends (the rest is dimmed), drag elsewhere to scrub. It shows the start, end, section length and playhead to a tenth of a second; **Whole video** undoes it. The preview, the wallpaper and playlists play only that section (looping it), and the playlist rules below use the section's length;
+  - **tap the name** at the top to rename the item;
   - **Apply** as wallpaper, add to playlists, remove from app. Tap the picture to hide the controls. Changes save when you leave.
 - **Immich** tab:
   - **Search modes**: Smart search (Immich's AI search), File name, Album, Recent, Random. Typing a query switches to Smart search.
@@ -79,14 +83,17 @@ Your own files: **Videos** or **Images** tab → **Add videos / Add images** →
   - **Dice** button: a random photo (current filters) as the wallpaper.
   - **Settings → Immich settings**: connection and Test connection, download quality (original / full-size JPEG / preview), orientation, minimum width, results per page, albums to hide everywhere, About.
 - **Videos / Images** tabs: your own files. **Add** asks **Gallery** (Android's photo picker, including Google Photos where available) or **Files** (folders, SD card, cloud storage); a default can be set in **Settings → Adding videos and images**. In a playlist an image stays for the playlist's interval, then the next item plays. Phone photos are shown upright (EXIF rotation).
-- **Hold a video or image** → select mode: select more, **Select all**, **Add to playlists** (pick existing ones or make a new one), **Remove from app** (files on the device are never deleted).
+- **Hold a video or image** (or tap **Select** in the top bar) → select mode: select more, **Select all**, **Add to playlists** (pick existing ones or make a new one), **Remove from app** (files on the device are never deleted).
+- **Sort and filter** the Videos and Images tabs with the chips at the top (like the Immich tab, without search): sort by **date added** (newest first, the default), **name, length** (videos), **colour, aspect ratio** or **resolution**, reverse the order, and filter by **colour**, **resolution** (at least / exactly / at most) and **aspect ratio**. Each tab remembers its sort.
+- **Albums**: tap the **Albums** chip for your albums, (cover = the album's first item), shown as big cover tiles with the title beneath (like Spotify / YouTube Music / Symfonium) or as a list, sorted by Recents, Recently added, Alphabetical or Most items. Add items by holding them and tapping the album button (pick albums or make a new one); inside an album, the same button with a minus removes the selected items from it. Hold an album (or use ⋮ inside it) to rename or delete it. Albums can hold both videos and images.
+- **Thumbnails**: videos use a frame from 10% into the part that plays (so fade-ins don't give black thumbnails). Settings → **Full-resolution thumbnails** loads them at full resolution (up to 4096 px; Immich's large preview in the Immich tab); off, they're sized to stay sharp in the tiles.
 - **Playlist** tab: list of playlists with a **New playlist** button and a play/stop button per row. Tap one to open it: cover, name, length, **Play**, **Shuffle**, add items, rename, and its items top to bottom (tap one to play from there, double-tap to edit it, drag or ↑/↓ to reorder, time ranges in time-of-day mode). The **gear** opens that playlist's settings:
   - on/off, order **Sorted** / **Random** (shuffle, no repeats until all played) / **Time of day**;
   - change interval as **minutes** or **exact h : m : s**;
-  - **Play the full video before switching**, optionally **only if not longer than N minutes**: longer videos are **skipped** or **cut at the interval**;
+  - **Play the full video before switching** (for a video with a chosen section: the full section), optionally **only if not longer than N minutes**: a longer video plays for those N minutes (never less than the interval), then the next item starts;
   - **Keep playing in the background**: the playlist keeps running (muted) while you're in an app, so it changes on time; sound comes back on the home screen. With the screen off the video pauses but the time keeps counting;
   - **Delete playlist** (at the bottom; the videos and images stay).
-- **Home screen widget** (resizable): playlist name, item name and thumbnail, mute/unmute, previous, next; at 4×2 also volume −/+ and the volume level. Its layout adapts as you resize it. Tap the text to open the playlist.
+- **Home screen widget** (resizable): *Playlist: name*, item name (long names scroll sideways) and thumbnail, mute/unmute, previous, next; at 4×2 also volume −/+ and the volume level. At the taller sizes a **progress bar** shows how far the video is; tap anywhere on it to jump there (widgets can't be dragged, so it jumps in tenths). Its layout adapts as you resize it. Tap the text to open the playlist; **double-tap** it to open the editor of the item that's playing (with no playlist playing, a tap opens the item).
   - **Widget appearance** (Settings tab, or long-press the widget → pencil): colour background with any colour and opacity, or a **blurred copy of the playing video** with tint colour/strength and blur amount; text and icons Auto/Light/Dark. Live preview.
 - Skip also via launcher-icon long-press shortcuts (Next / Random wallpaper), two Quick Settings tiles, and optional **double-tap on the home screen** (Settings tab).
 

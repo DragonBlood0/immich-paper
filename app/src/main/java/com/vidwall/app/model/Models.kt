@@ -38,16 +38,22 @@ data class Placement(
     var freeY: Float = 0f,
     /** Free mode: scale relative to "fit". */
     var freeScale: Float = 1f,
+    /** Clockwise rotation in degrees (0..360), any angle. */
+    var rotation: Float = 0f,
+    /** Mirrored left to right. */
+    var mirror: Boolean = false,
 ) {
     fun setFrom(o: Placement) {
         mode = o.mode; coverX = o.coverX; coverY = o.coverY; coverZoom = o.coverZoom
         freeX = o.freeX; freeY = o.freeY; freeScale = o.freeScale
+        rotation = o.rotation; mirror = o.mirror
     }
 
     fun toJson(): JSONObject = JSONObject()
         .put("mode", mode.name)
         .put("cx", coverX.toDouble()).put("cy", coverY.toDouble()).put("cz", coverZoom.toDouble())
         .put("fx", freeX.toDouble()).put("fy", freeY.toDouble()).put("fs", freeScale.toDouble())
+        .put("rot", rotation.toDouble()).put("mir", mirror)
 
     companion object {
         fun fromJson(o: JSONObject?): Placement {
@@ -58,6 +64,7 @@ data class Placement(
                 o.optDouble("cz", 1.0).toFloat(),
                 o.optDouble("fx", 0.0).toFloat(), o.optDouble("fy", 0.0).toFloat(),
                 o.optDouble("fs", 1.0).toFloat(),
+                o.optDouble("rot", 0.0).toFloat(), o.optBoolean("mir"),
             )
         }
     }
@@ -78,13 +85,32 @@ data class VideoItem(
     val image: Boolean = false,
     /** Set when this is a downloaded copy of an Immich asset (the file belongs to the app). */
     val immichId: String? = null,
+    /** Play only a section of the video: start, and end (0 = to the end). */
+    var trimStartMs: Long = 0L,
+    var trimEndMs: Long = 0L,
+    /** Average colour of the thumbnail (0 = not measured yet), for sorting and filtering by colour. */
+    var color: Int = 0,
 ) {
+    /** Start of the part that plays. */
+    fun sectionStart(): Long = if (image || durationMs <= 0) 0L else trimStartMs.coerceIn(0L, durationMs)
+
+    /** End of the part that plays. */
+    fun sectionEnd(): Long = if (trimEndMs in 1..durationMs) trimEndMs else durationMs
+
+    /** Only a section plays (not the whole video). */
+    val trimmed: Boolean get() = !image && durationMs > 0 && (sectionStart() > 0 || sectionEnd() < durationMs)
+
+    /** How long it plays: the section's length (the whole video when not trimmed). */
+    val playLengthMs: Long get() = if (image) 0L else if (trimmed) (sectionEnd() - sectionStart()).coerceAtLeast(0L) else durationMs
+
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("uri", uri).put("name", name).put("dur", durationMs)
         .put("w", width).put("h", height).put("placement", placement.toJson())
         .put("vol", volume.toDouble())
         .put("img", image)
         .apply { if (immichId != null) put("imm", immichId) }
+        .apply { if (trimStartMs > 0) put("ts", trimStartMs); if (trimEndMs > 0) put("te", trimEndMs) }
+        .apply { if (color != 0) put("col", color) }
 
     companion object {
         fun fromJson(o: JSONObject) = VideoItem(
@@ -94,6 +120,8 @@ data class VideoItem(
             o.optDouble("vol", 0.0).toFloat().coerceIn(0f, 1f),
             o.optBoolean("img", false),
             o.optString("imm", "").ifEmpty { null },
+            o.optLong("ts", 0L), o.optLong("te", 0L),
+            o.optInt("col", 0),
         )
     }
 }
@@ -127,7 +155,7 @@ class PlaylistSettings(
     /** Only play full when the video is not longer than [limitMs]. */
     var limitEnabled = false
     var limitMs: Long = 15 * 60_000L
-    var policy = LongVideoPolicy.SKIP
+    var policy = LongVideoPolicy.CUT
     val entries = mutableListOf<PlaylistEntry>()
     /** The playlist video currently on screen (persisted so it resumes). */
     var currentId: String? = null
@@ -153,7 +181,7 @@ class PlaylistSettings(
             p.background = o.optBoolean("bg")
             p.limitEnabled = o.optBoolean("limitOn")
             p.limitMs = o.optLong("limit", p.limitMs)
-            p.policy = enumOr(o.optString("policy"), LongVideoPolicy.SKIP)
+            p.policy = LongVideoPolicy.CUT // "skip long videos" was removed: always cut at the interval
             o.optJSONArray("entries")?.let { a ->
                 for (i in 0 until a.length()) p.entries.add(PlaylistEntry.fromJson(a.getJSONObject(i)))
             }
@@ -170,8 +198,36 @@ const val PICK_GALLERY = 1
 const val PICK_FILES = 2
 val PICKER_NAMES = listOf("Ask every time", "Gallery", "Files")
 
+/** A user album: a named, ordered group of videos and images. The first item is its cover. */
+class Album(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    var name: String = "Album",
+) {
+    val items = mutableListOf<String>()
+    var created: Long = System.currentTimeMillis()
+    /** Last time items were added (for the "Recents" sort). */
+    var updated: Long = created
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id).put("name", name).put("created", created).put("updated", updated)
+        .put("items", JSONArray().apply { items.forEach { put(it) } })
+
+    companion object {
+        fun fromJson(o: JSONObject): Album {
+            val a = Album(o.optString("id").ifEmpty { java.util.UUID.randomUUID().toString() }, o.optString("name", "Album"))
+            a.created = o.optLong("created", System.currentTimeMillis())
+            a.updated = o.optLong("updated", a.created)
+            o.optJSONArray("items")?.let { arr -> for (i in 0 until arr.length()) a.items.add(arr.getString(i)) }
+            return a
+        }
+    }
+}
+
 class AppState {
     val videos = mutableListOf<VideoItem>()
+    val albums = mutableListOf<Album>()
+    /** Thumbnails at the picture's full resolution (sharper, more memory) instead of tile size. */
+    var fullThumbs = false
     /** Video used when the playlist is off. */
     var activeVideoId: String? = null
     /** 0 = muted (default). */
@@ -192,6 +248,8 @@ class AppState {
         .put("picker", picker)
         .put("playlists", JSONArray().apply { playlists.forEach { put(it.toJson()) } })
         .put("activePlaylist", activePlaylistId ?: JSONObject.NULL)
+        .put("albums", JSONArray().apply { albums.forEach { put(it.toJson()) } })
+        .put("fullThumbs", fullThumbs)
 
     companion object {
         fun fromJson(o: JSONObject): AppState {
@@ -202,6 +260,8 @@ class AppState {
             s.activeVideoId = if (o.isNull("active")) null else o.optString("active")
             s.doubleTapNext = o.optBoolean("doubleTap")
             s.picker = o.optInt("picker", PICK_ASK).coerceIn(PICK_ASK, PICK_FILES)
+            o.optJSONArray("albums")?.let { a -> for (i in 0 until a.length()) s.albums.add(Album.fromJson(a.getJSONObject(i))) }
+            s.fullThumbs = o.optBoolean("fullThumbs")
             val arr = o.optJSONArray("playlists")
             if (arr != null) {
                 for (i in 0 until arr.length()) s.playlists.add(PlaylistSettings.fromJson(arr.getJSONObject(i)))

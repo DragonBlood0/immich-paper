@@ -135,7 +135,7 @@ class PlaylistDetailActivity : AppCompatActivity() {
         val checked = BooleanArray(available.size)
         MaterialAlertDialogBuilder(this)
             .setTitle("Add to “${p.name}”")
-            .setMultiChoiceItems(available.map { "${it.name}  (${if (it.image) "image" else formatDuration(it.durationMs)})" }.toTypedArray(), checked) { _, i, c ->
+            .setMultiChoiceItems(available.map { "${it.name}  (${if (it.image) "image" else formatDuration(it.playLengthMs)})" }.toTypedArray(), checked) { _, i, c ->
                 checked[i] = c
             }
             .setNeutralButton("Add all") { _, _ ->
@@ -277,14 +277,15 @@ class PlaylistDetailActivity : AppCompatActivity() {
             h.name.setTextColor(
                 MaterialColors.getColor(h.name, if (now) androidx.appcompat.R.attr.colorPrimary else com.google.android.material.R.attr.colorOnSurface),
             )
-            val parts = mutableListOf(if (v?.image == true) "Image" else formatDuration(v?.durationMs ?: 0))
+            val parts = mutableListOf(if (v?.image == true) "Image" else formatDuration(v?.playLengthMs ?: 0))
+            if (v?.trimmed == true) parts += "section ${formatDuration(v.sectionStart())}–${formatDuration(v.sectionEnd())}"
             if (p.order == PlayOrder.TIME_OF_DAY) {
                 parts += if (e.hasWindow) "${formatMinuteOfDay(e.startMin)} – ${formatMinuteOfDay(e.endMin)}" else "any time"
             }
-            if (v != null && Scheduler.tooLong(p, v.durationMs)) parts += "skipped: too long"
+            if (v != null && Scheduler.tooLong(p, v.playLengthMs)) parts += "skipped: too long"
             else if (v != null && p.playFull && p.limitEnabled && p.policy == LongVideoPolicy.CUT &&
-                v.durationMs > p.intervalMs && v.durationMs > p.limitMs) parts += "cut at ${formatSpan(p.intervalMs)}"
-            else if (v != null && p.playFull && v.durationMs > p.intervalMs) parts += "plays in full"
+                v.playLengthMs > p.intervalMs && v.playLengthMs > p.limitMs) parts += "cut at ${formatSpan(Scheduler.cutAfterMs(p))}"
+            else if (v != null && p.playFull && v.playLengthMs > p.intervalMs) parts += "plays in full"
             h.details.text = parts.joinToString("  ·  ")
             if (v != null) Thumbs.load(h.thumb, v) else h.thumb.setImageDrawable(null)
             h.time.visibility = if (p.order == PlayOrder.TIME_OF_DAY) View.VISIBLE else View.GONE

@@ -60,6 +60,37 @@ class EditorActivity : AppCompatActivity() {
     private var sw = 0
     private var sh = 0
     private var lastX = 0f
+    /** Two-finger twist: finger angle at the last event, and the unsnapped rotation being built. */
+    private var twistAngle: Float? = null
+    private var twistRaw = 0f
+    private lateinit var angleText: TextView
+    // Section (trim): working values, saved with the other settings.
+    private var workStart = 0L
+    private var workEnd = 0L
+    private var trimDragging = false
+    private var playAfterDrag = true
+    private lateinit var trimView: TrimView
+    private lateinit var trimInfo: TextView
+    private lateinit var trimStartText: TextView
+    private lateinit var trimEndText: TextView
+    private lateinit var trimPosText: TextView
+    /** Keeps the preview inside the section and moves the playhead. */
+    private val trimTicker = object : Runnable {
+        override fun run() {
+            val p = player
+            if (p != null && prepared && !trimDragging && video.durationMs > 0) {
+                val pos = runCatching { p.currentPosition.toLong() }.getOrDefault(0L)
+                if (runCatching { p.isPlaying }.getOrDefault(false) && (pos >= workEnd - 30 || pos < workStart - 300)) {
+                    seekPreview(workStart)
+                } else {
+                    trimView.positionMs = pos
+                    updateTrimText(pos)
+                }
+            }
+            trimView.postDelayed(this, 50)
+        }
+    }
+    private lateinit var mirrorBtn: com.google.android.material.button.MaterialButton
     private var lastY = 0f
     private lateinit var hint: TextView
     private lateinit var subtitle: TextView
@@ -123,7 +154,19 @@ class EditorActivity : AppCompatActivity() {
         muteBtn = findViewById(R.id.muteBtn)
         volumeSlider = findViewById(R.id.volumeSlider)
         volumeLabel = findViewById(R.id.volumeLabel)
-        findViewById<TextView>(R.id.title).text = video.name
+        findViewById<TextView>(R.id.title).apply {
+            text = video.name
+            // Tap the name to rename it (e.g. Gallery picks, which Android only names by date).
+            setOnClickListener {
+                if (remote || removed) return@setOnClickListener
+                askPlaylistName(this@EditorActivity, "Rename", video.name, hint = "Name") { name ->
+                    Store.video(video.id)?.name = name
+                    video.name = name
+                    text = name
+                    Store.save()
+                }
+            }
+        }
         heartBtn = findViewById(R.id.heartBtn)
         asset?.let { a ->
             heartBtn.visibility = View.VISIBLE
@@ -142,6 +185,7 @@ class EditorActivity : AppCompatActivity() {
             }
         }
         if (video.image) findViewById<View>(R.id.volumeRow).visibility = View.GONE
+        setupTrim()
 
         renderer = VideoRenderer { s -> startPlayer(s) }
         renderer.setVideo(video.copy(placement = work.copy()), newVideo = false)
@@ -183,12 +227,23 @@ class EditorActivity : AppCompatActivity() {
         volumeSlider.value = (workVolume * 100).roundToInt().toFloat()
         volumeSlider.addOnChangeListener { _, value, _ -> setVolume(value / 100f) }
         muteBtn.setOnClickListener {
-            val target = if (workVolume > 0f) 0f else 0.5f
+            val target = if (workVolume > 0f) 0f else 0.2f
             volumeSlider.value = target * 100
         }
         updateVolumeUi()
 
         findViewById<View>(R.id.backBtn).setOnClickListener { finish() }
+        angleText = findViewById(R.id.angleText)
+        mirrorBtn = findViewById(R.id.mirrorBtn)
+        findViewById<View>(R.id.rotateBtn).setOnClickListener {
+            // Next quarter turn clockwise: 0 -> 90 -> 180 -> 270 -> 0 (from a tilt, the next one up).
+            work.rotation = Layout.normalize((kotlin.math.floor(Layout.normalize(work.rotation) / 90f + 0.001f) + 1) * 90f)
+            push()
+        }
+        mirrorBtn.setOnClickListener {
+            work.mirror = !work.mirror
+            push()
+        }
         findViewById<View>(R.id.resetBtn).setOnClickListener {
             work.setFrom(Placement(mode = work.mode))
             push()
@@ -218,6 +273,7 @@ class EditorActivity : AppCompatActivity() {
         removeBtn.setOnClickListener { confirmRemove() }
         if (remote) removeBtn.visibility = View.GONE // nothing on the phone to remove
         updateHint()
+        updateRotationUi()
         updateStatus()
     }
 
@@ -253,6 +309,7 @@ class EditorActivity : AppCompatActivity() {
                 Store.video(item.id)?.let {
                     it.placement.setFrom(if (isDestroyed) place else work)
                     it.volume = workVolume
+                    saveTrim(it)
                 }
                 Store.save()
                 if (!isDestroyed) findViewById<View>(R.id.removeBtn).visibility = View.VISIBLE
@@ -263,6 +320,7 @@ class EditorActivity : AppCompatActivity() {
     }
 
     private fun onTouch(e: MotionEvent) {
+        twist(e)
         scaleDetector.onTouchEvent(e)
         tapDetector.onTouchEvent(e)
         // Pan with the focal point of all fingers (so pinch + move works together).
@@ -281,9 +339,143 @@ class EditorActivity : AppCompatActivity() {
         lastX = fx; lastY = fy
     }
 
+    /** Two fingers turning: rotate by the change of the angle between them (snaps near 0/90/180/270). */
+    private fun twist(e: MotionEvent) {
+        if (e.pointerCount < 2 || e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL ||
+            (e.actionMasked == MotionEvent.ACTION_POINTER_UP && e.pointerCount == 2)) {
+            twistAngle = null
+            return
+        }
+        val a = Math.toDegrees(kotlin.math.atan2((e.getY(1) - e.getY(0)).toDouble(), (e.getX(1) - e.getX(0)).toDouble())).toFloat()
+        val last = twistAngle
+        if (last == null || e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+            twistAngle = a
+            twistRaw = work.rotation
+            return
+        }
+        var d = a - last
+        if (d > 180f) d -= 360f
+        if (d < -180f) d += 360f
+        twistAngle = a
+        twistRaw += d
+        val nearest = kotlin.math.round(twistRaw / 90f) * 90f
+        work.rotation = Layout.normalize(if (kotlin.math.abs(twistRaw - nearest) < 4f) nearest else twistRaw)
+        push()
+    }
+
+    private fun setupTrim() {
+        trimView = findViewById(R.id.trimView)
+        trimInfo = findViewById(R.id.trimInfo)
+        trimStartText = findViewById(R.id.trimStartText)
+        trimEndText = findViewById(R.id.trimEndText)
+        trimPosText = findViewById(R.id.trimPosText)
+        val section = findViewById<View>(R.id.trimSection)
+        if (video.image) { section.visibility = View.GONE; return }
+        workStart = video.sectionStart()
+        workEnd = video.sectionEnd()
+        initTrimLength()
+        findViewById<View>(R.id.trimFullBtn).setOnClickListener {
+            workStart = 0L; workEnd = video.durationMs
+            trimView.setSection(workStart, workEnd)
+            seekPreview(workStart)
+            updateTrimText(workStart)
+        }
+        trimView.listener = object : TrimView.Listener {
+            override fun onDragStart(part: TrimView.Part) {
+                trimDragging = true
+                val p = player
+                playAfterDrag = p == null || runCatching { p.isPlaying }.getOrDefault(true)
+                if (p != null && prepared) runCatching { p.pause() }
+            }
+            override fun onDrag(part: TrimView.Part, ms: Long) {
+                when (part) {
+                    TrimView.Part.START -> workStart = ms
+                    TrimView.Part.END -> workEnd = ms
+                    TrimView.Part.PLAYHEAD -> Unit
+                }
+                seekPreview(ms) // show that exact frame
+                updateTrimText(ms)
+            }
+            override fun onDragEnd(part: TrimView.Part) {
+                trimDragging = false
+                // After moving an end, play the section from its start; after scrubbing, from there.
+                if (part != TrimView.Part.PLAYHEAD) seekPreview(workStart)
+                if (playAfterDrag && prepared) runCatching { player?.start() }
+            }
+        }
+        trimView.post(trimTicker)
+        loadFrames()
+    }
+
+    /** Called once the length is known (it may only be known after the player has prepared). */
+    private fun initTrimLength() {
+        if (video.image || video.durationMs <= 0) return
+        if (workEnd <= 0 || workEnd > video.durationMs) workEnd = video.durationMs
+        workStart = workStart.coerceIn(0L, workEnd)
+        trimView.minSectionMs = minOf(1000L, video.durationMs)
+        trimView.durationMs = video.durationMs
+        trimView.setSection(workStart, workEnd)
+        updateTrimText(workStart)
+    }
+
+    private fun seekPreview(ms: Long) {
+        val p = player ?: return
+        if (!prepared) return
+        runCatching { p.seekTo(ms, MediaPlayer.SEEK_CLOSEST) }
+        trimView.positionMs = ms
+    }
+
+    private fun updateTrimText(pos: Long) {
+        val d = video.durationMs
+        if (d <= 0) { trimInfo.text = "Section: loading…"; return }
+        val whole = workStart <= 0 && workEnd >= d
+        findViewById<View>(R.id.trimFullBtn).visibility = if (whole) View.INVISIBLE else View.VISIBLE
+        trimInfo.text = if (whole) "Plays the whole video · ${formatPrecise(d)}"
+        else "Plays ${formatPrecise(workEnd - workStart)} of ${formatPrecise(d)}"
+        trimStartText.text = "Start ${formatPrecise(workStart)}"
+        trimEndText.text = "End ${formatPrecise(workEnd)}"
+        trimPosText.text = formatPrecise(pos)
+    }
+
+    /** Frames for the strip, taken evenly across the video (off the main thread). */
+    private fun loadFrames() {
+        val ctx = applicationContext
+        val v = video
+        val streamUrl = if (remote) StreamRelay.url(this, v.immichId!!) else null
+        Thread {
+            val mmr = android.media.MediaMetadataRetriever()
+            val list = ArrayList<android.graphics.Bitmap>()
+            try {
+                if (streamUrl != null) mmr.setDataSource(streamUrl, HashMap()) else mmr.setDataSource(ctx, Uri.parse(v.uri))
+                val dur = v.durationMs.takeIf { it > 0 }
+                    ?: mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                val n = 8
+                for (i in 0 until n) {
+                    val t = dur * (2 * i + 1) / (2 * n)
+                    val f = mmr.getFrameAtTime(t * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: continue
+                    val scale = 96f / maxOf(1, f.height)
+                    list += android.graphics.Bitmap.createScaledBitmap(f, maxOf(1, (f.width * scale).toInt()), 96, true)
+                    if (f != list.last()) f.recycle()
+                }
+            } catch (_: Exception) {
+            } finally {
+                runCatching { mmr.release() }
+            }
+            runOnUiThread { if (!isDestroyed && list.isNotEmpty()) trimView.setFrames(list) }
+        }.start()
+    }
+
     private fun push() {
         renderer.setPlacement(work)
         updateHint()
+        updateRotationUi()
+    }
+
+    private fun updateRotationUi() {
+        val r = Layout.normalize(work.rotation).let { if (it > 359.5f) 0f else it }
+        angleText.text = if (r == 0f) "" else "${kotlin.math.round(r).toInt()}°"
+        mirrorBtn.isChecked = work.mirror
+        mirrorBtn.setBackgroundColor(if (work.mirror) 0x55FFFFFF else 0x00000000)
     }
 
     private fun setVolume(v: Float) {
@@ -304,7 +496,7 @@ class EditorActivity : AppCompatActivity() {
             ScaleMode.FIT -> "Fit: the whole ${if (video.image) "image" else "video"} is visible"
             ScaleMode.COVER -> "Cover: drag to choose the visible part, pinch to zoom (×%.1f)".format(work.coverZoom)
             ScaleMode.FREE -> "Free: drag anywhere, pinch to resize (×%.2f)".format(work.freeScale)
-        } + "\nTap the ${if (video.image) "image" else "video"} to hide these controls"
+        } + "\nTwist with two fingers to rotate · tap to hide these controls"
     }
 
     private fun wallpaperActive() = runCatching {
@@ -350,11 +542,20 @@ class EditorActivity : AppCompatActivity() {
     }
 
     /** Write this video's settings to the store (wallpaper updates live). */
+    /** Store the section on [item] (0 = from the start / to the end). */
+    private fun saveTrim(item: VideoItem) {
+        if (item.image || video.durationMs <= 0) return
+        if (item.durationMs <= 0) item.durationMs = video.durationMs
+        item.trimStartMs = if (workStart < 50) 0L else workStart
+        item.trimEndMs = if (workEnd <= 0 || workEnd >= video.durationMs - 50) 0L else workEnd
+    }
+
     private fun saveSettings() {
         if (removed || remote) return
         Store.video(video.id)?.let {
             it.placement.setFrom(work)
             it.volume = workVolume
+            saveTrim(it)
         }
         Store.save()
     }
@@ -417,6 +618,11 @@ class EditorActivity : AppCompatActivity() {
             mp.setVolume(workVolume, workVolume)
             mp.setOnPreparedListener {
                 prepared = true
+                if (video.durationMs <= 0 && it.duration > 0) {
+                    video.durationMs = it.duration.toLong()
+                    initTrimLength()
+                }
+                if (workStart > 0) runCatching { it.seekTo(workStart, MediaPlayer.SEEK_CLOSEST) }
                 if (!isFinishing) it.start()
             }
             mp.setOnVideoSizeChangedListener { _, w, h ->
@@ -443,6 +649,7 @@ class EditorActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (::trimView.isInitialized) trimView.removeCallbacks(trimTicker)
         player?.let { runCatching { it.reset(); it.release() } }
         player = null
         if (::renderer.isInitialized) renderer.release()

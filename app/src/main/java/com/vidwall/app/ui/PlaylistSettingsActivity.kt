@@ -26,7 +26,6 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.vidwall.app.R
 import com.vidwall.app.data.Store
 import com.vidwall.app.model.IntervalInput
-import com.vidwall.app.model.LongVideoPolicy
 import com.vidwall.app.model.PlayOrder
 import com.vidwall.app.model.PlaylistEntry
 import com.vidwall.app.model.PlaylistSettings
@@ -58,7 +57,6 @@ class PlaylistSettingsActivity : AppCompatActivity() {
     private lateinit var limitGroup: View
     private lateinit var limitSwitch: MaterialSwitch
     private lateinit var limitEdit: EditText
-    private lateinit var policyGroup: RadioGroup
     private lateinit var rulesSummary: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,7 +87,6 @@ class PlaylistSettingsActivity : AppCompatActivity() {
         limitGroup = findViewById(R.id.limitGroup)
         limitSwitch = findViewById(R.id.limitSwitch)
         limitEdit = findViewById(R.id.limitEdit)
-        policyGroup = findViewById(R.id.policyGroup)
         rulesSummary = findViewById(R.id.rulesSummary)
         loadIntoViews()
         wireListeners()
@@ -138,7 +135,6 @@ class PlaylistSettingsActivity : AppCompatActivity() {
         backgroundSwitch.isChecked = p.background
         limitSwitch.isChecked = p.limitEnabled
         limitEdit.setText(trimNum(p.limitMs / 60_000.0))
-        policyGroup.check(if (p.policy == LongVideoPolicy.SKIP) R.id.policySkip else R.id.policyCut)
         loading = false
         updateDerived()
     }
@@ -207,11 +203,6 @@ class PlaylistSettingsActivity : AppCompatActivity() {
             p.limitMs = (m * 60_000).toLong().coerceAtLeast(1000)
             save()
         }
-        policyGroup.setOnCheckedChangeListener { _, id ->
-            if (loading) return@setOnCheckedChangeListener
-            p.policy = if (id == R.id.policySkip) LongVideoPolicy.SKIP else LongVideoPolicy.CUT
-            save()
-        }
     }
 
     private fun setInterval(ms: Long) {
@@ -227,17 +218,14 @@ class PlaylistSettingsActivity : AppCompatActivity() {
             if (p.intervalMs == PlaylistSettings.MIN_INTERVAL_MS) " (minimum)" else ""
         limitGroup.visibility = if (p.playFull) View.VISIBLE else View.GONE
         limitEdit.isEnabled = p.limitEnabled
-        for (i in 0 until policyGroup.childCount) policyGroup.getChildAt(i).isEnabled = p.limitEnabled
         val iv = formatSpan(p.intervalMs)
         rulesSummary.text = when {
             !p.playFull -> "Every video is switched after $iv, even mid-video."
-            !p.limitEnabled -> "Videos longer than $iv always play to the end, then the next one starts."
-            p.policy == LongVideoPolicy.SKIP ->
-                "Videos longer than $iv play to the end if they are at most ${formatSpan(p.limitMs)} long. " +
-                    "Longer videos are skipped."
+            !p.limitEnabled -> "Videos longer than $iv always play to the end, then the next one starts. " +
+                "A video with a chosen section plays that section."
             else ->
                 "Videos longer than $iv play to the end if they are at most ${formatSpan(p.limitMs)} long. " +
-                    "Longer videos play for $iv and are then switched."
+                    "Longer videos play for ${formatSpan(Scheduler.cutAfterMs(p))} and are then switched."
         }
     }
 }

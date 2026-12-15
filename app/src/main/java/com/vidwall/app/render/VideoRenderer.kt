@@ -290,18 +290,12 @@ class VideoRenderer(private val onDecoderSurface: (Surface) -> Unit) : SurfaceTe
         GLES20.glClearColor(0f, 0f, 0f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         if (hasFrame) {
-            val r = Layout.quad(placement, videoW, videoH, sw, sh)
-            val l = r.left / sw * 2 - 1
-            val rt = r.right / sw * 2 - 1
-            val top = 1 - r.top / sh * 2
-            val bot = 1 - r.bottom / sh * 2
+            // Mode, position, rotation and mirror (same maths as the editor preview).
+            val g = Layout.geometry(placement, videoW, videoH, sw, sh)
             verts.clear()
-            verts.put(floatArrayOf(
-                l, bot, 0f, 0f,
-                rt, bot, 1f, 0f,
-                l, top, 0f, 1f,
-                rt, top, 1f, 1f,
-            ))
+            for (i in 0 until 4) {
+                verts.put(g.x[i] / sw * 2 - 1).put(1 - g.y[i] / sh * 2).put(g.u[i]).put(g.v[i])
+            }
             val img = imageMode
             val prog = if (img) imageProgram else program
             val pos = if (img) imgPos else aPos

@@ -14,8 +14,20 @@ import com.vidwall.app.data.Store
 import com.vidwall.app.playback.Controller
 import com.vidwall.app.playback.Scheduler
 
-/** The Playlist tab: all playlists. Tap one to open it. */
-class PlaylistPage(private val act: AppCompatActivity, root: View) {
+/**
+ * The Playlist tab: all playlists. Tap one to open it. Hold one (or use the toolbar's select button)
+ * for select mode: each row gets a checkbox, and the selected playlists can be deleted.
+ */
+class PlaylistPage(
+    private val act: AppCompatActivity,
+    root: View,
+    /** Ids of the selected playlists (shared with the toolbar). */
+    private val selected: MutableSet<String>,
+    /** Whether select mode is on. */
+    private val selecting: () -> Boolean,
+    /** Called after the selection changed. */
+    private val onSelectionChanged: () -> Unit,
+) {
 
     private val empty: TextView = root.findViewById(R.id.emptyPlaylists)
     private val adapter = ListAdapter()
@@ -35,6 +47,41 @@ class PlaylistPage(private val act: AppCompatActivity, root: View) {
         adapter.notifyDataSetChanged()
     }
 
+    private fun toggle(id: String) {
+        if (!selected.remove(id)) selected.add(id)
+        onSelectionChanged()
+    }
+
+    fun selectAll() {
+        val ids = Store.state.playlists.map { it.id }
+        if (selected.containsAll(ids)) selected.clear() else selected.addAll(ids)
+        onSelectionChanged()
+    }
+
+    /** Ask, then delete the selected playlists. [done] runs after deleting. */
+    fun deleteSelected(done: () -> Unit) {
+        val s = Store.state
+        val doomed = s.playlists.filter { it.id in selected }
+        if (doomed.isEmpty()) {
+            Toast.makeText(act, "Select playlists to delete", Toast.LENGTH_SHORT).show()
+            return
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(act)
+            .setTitle(if (doomed.size == 1) "Delete “${doomed[0].name}”?" else "Delete ${doomed.size} playlists?")
+            .setMessage("Only the playlists are deleted. Their videos and images stay in the app and on your device.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ ->
+                val ids = doomed.map { it.id }.toSet()
+                s.playlists.removeAll { it.id in ids }
+                if (s.activePlaylistId in ids) s.activePlaylistId = null
+                Store.save()
+                done()
+            }
+            .show()
+    }
+
+    fun notifyChanged() = adapter.notifyDataSetChanged()
+
     private inner class ListAdapter : RecyclerView.Adapter<ListAdapter.VH>() {
         inner class VH(view: View) : RecyclerView.ViewHolder(view) {
             val cover: View = view.findViewById(R.id.cover)
@@ -42,6 +89,7 @@ class PlaylistPage(private val act: AppCompatActivity, root: View) {
             val info: TextView = view.findViewById(R.id.plInfo)
             val playing: View = view.findViewById(R.id.plPlaying)
             val play: ImageButton = view.findViewById(R.id.plPlay)
+            val check: com.google.android.material.checkbox.MaterialCheckBox = view.findViewById(R.id.plCheck)
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
@@ -63,7 +111,18 @@ class PlaylistPage(private val act: AppCompatActivity, root: View) {
             h.play.setImageResource(if (active) R.drawable.ic_stop else R.drawable.ic_play)
             h.play.contentDescription = if (active) "Stop playlist" else "Play playlist"
             bindCover(h.cover, p)
-            h.itemView.setOnClickListener { openPlaylist(act, p) }
+            val sel = selecting()
+            h.check.visibility = if (sel) View.VISIBLE else View.GONE
+            h.play.visibility = if (sel) View.GONE else View.VISIBLE
+            h.check.setOnCheckedChangeListener(null)
+            h.check.isChecked = p.id in selected
+            h.check.setOnCheckedChangeListener { _, on ->
+                if (on) selected.add(p.id) else selected.remove(p.id)
+                onSelectionChanged()
+            }
+            h.itemView.isActivated = p.id in selected
+            h.itemView.setOnClickListener { if (selecting()) toggle(p.id) else openPlaylist(act, p) }
+            h.itemView.setOnLongClickListener { toggle(p.id); true }
             h.play.setOnClickListener {
                 if (active) {
                     s.activePlaylistId = null
