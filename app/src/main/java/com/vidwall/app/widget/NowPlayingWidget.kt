@@ -513,9 +513,46 @@ class NowPlayingWidget : AppWidgetProvider() {
                     }
                 }
                 android.graphics.Canvas(crop).drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+                // Mid-swipe the launcher can't redraw the widget as often as it moves, so a sharp picture
+                // would trail and snap back (jitter). Smear it sideways instead: a sideways smear looks the
+                // same wherever it lands, so it stays steady; full detail returns once the swipe settles.
+                if (WidgetPlace.moving()) smearSideways(crop)
                 if (style.glass) Glass.content(crop, r.width(), r.height(), radiusPx(ctx), style.blur, fast = WidgetPlace.moving())
                 else WidgetStyle.blurred(crop, style.blur)
             }.getOrNull()
+        }
+
+        /** Strong horizontal box blur, in place (two passes, radius a third of the width). */
+        private fun smearSideways(b: Bitmap) {
+            val w = b.width
+            val h = b.height
+            if (w < 3) return
+            val px = IntArray(w * h)
+            b.getPixels(px, 0, w, 0, 0, w, h)
+            val r = (w / 3).coerceAtLeast(1)
+            val tmp = IntArray(w)
+            repeat(2) {
+                for (y in 0 until h) {
+                    val o = y * w
+                    var sr = 0; var sg = 0; var sb = 0
+                    // Window [x - r, x + r], edges repeated.
+                    for (k in -r..r) {
+                        val c = px[o + k.coerceIn(0, w - 1)]
+                        sr += (c shr 16) and 0xFF; sg += (c shr 8) and 0xFF; sb += c and 0xFF
+                    }
+                    val n = 2 * r + 1
+                    for (x in 0 until w) {
+                        tmp[x] = (0xFF shl 24) or ((sr / n) shl 16) or ((sg / n) shl 8) or (sb / n)
+                        val out = px[o + (x - r).coerceIn(0, w - 1)]
+                        val inn = px[o + (x + r + 1).coerceIn(0, w - 1)]
+                        sr += ((inn shr 16) and 0xFF) - ((out shr 16) and 0xFF)
+                        sg += ((inn shr 8) and 0xFF) - ((out shr 8) and 0xFF)
+                        sb += (inn and 0xFF) - (out and 0xFF)
+                    }
+                    System.arraycopy(tmp, 0, px, o, w)
+                }
+            }
+            b.setPixels(px, 0, w, 0, 0, w, h)
         }
 
         /** The middle of [b] with the shape [w]×[h]. */
