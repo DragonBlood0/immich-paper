@@ -173,7 +173,7 @@ class NowPlayingWidget : AppWidgetProvider() {
                     val style = WidgetStyle.load(app, id)
                     val bg = if (style.videoBackground && frame != null) WidgetStyle.blurred(frame, style.blur) else null
                     val dark = WidgetStyle.darkContent(style, avg)
-                    val opts = mgr.getAppWidgetOptions(id)
+                    val opts = options(app, id)
                     val rim = if (style.videoBackground && style.glass) sizePx(app, id, opts).let { (w, h) -> Glass.rim(w, h, radiusPx(app)) } else null
                     // The blurred / glass background goes through wBgList (see BgService), not the views.
                     if (style.videoBackground) (backgroundFor(app, id, opts, style) ?: bg)?.let { liveBg[id] = it }
@@ -445,7 +445,7 @@ class NowPlayingWidget : AppWidgetProvider() {
                     val every = when (style.liveRate) { "saver" -> 1000L; "balanced" -> 200L; else -> 0L }
                     if (!scrolling && every > 0 && now - (lastBg[id] ?: 0L) < every - 30) continue
                     lastBg[id] = now
-                    val opts = mgr.getAppWidgetOptions(id)
+                    val opts = options(app, id)
                     val bg = backgroundFor(app, id, opts, style) ?: continue
                     liveBg[id] = bg
                     if (WidgetPlace.moving()) {
@@ -543,6 +543,28 @@ class NowPlayingWidget : AppWidgetProvider() {
             return (wDp * d).roundToInt().coerceAtLeast(8) to (hDp * d).roundToInt().coerceAtLeast(8)
         }
 
+        /**
+         * The launcher's size info for widget [id]. Some launchers (e.g. Lawnchair) send none at all: then
+         * use the size a tap on the widget revealed, or else the 4×2 size the widget is designed for.
+         */
+        fun options(ctx: Context, id: Int): Bundle {
+            val app = ctx.applicationContext
+            val o = Bundle(AppWidgetManager.getInstance(app).getAppWidgetOptions(id))
+            if (o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) > 0) return o
+            val d = app.resources.displayMetrics.density
+            val (dw, dh) = WidgetPlace.screen(app)
+            val place = WidgetPlace.get(app, id)?.takeIf { it.dw == dw && it.dh == dh }
+            val wDp = place?.let { it.rect.width() / d } ?: (minOf(dw, dh) / d * 0.92f)
+            val hDp = place?.let { it.rect.height() / d } ?: 222f
+            for (k in arrayOf(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)) o.putInt(k, wDp.roundToInt())
+            for (k in arrayOf(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)) o.putInt(k, hDp.roundToInt())
+            o.putBoolean(GUESSED_SIZE, place == null)
+            return o
+        }
+
+        /** In [options]: the size is only a guess (no launcher info and no tap yet). */
+        private const val GUESSED_SIZE = "vidwall.guessedSize"
+
         private const val EXTRA_VIEW = "view"
 
         /** The views last sent to each widget: laid out again to find where a tapped button sits in it. */
@@ -574,7 +596,7 @@ class NowPlayingWidget : AppWidgetProvider() {
             val rv = lastViews[id] ?: return
             val app = ctx.applicationContext
             runCatching {
-                val (w, h) = launcherSizePx(app, AppWidgetManager.getInstance(app).getAppWidgetOptions(id))
+                val (w, h) = launcherSizePx(app, options(app, id))
                 val root = rv.apply(app, android.widget.FrameLayout(app))
                 root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
                 root.layout(0, 0, w, h)
@@ -624,7 +646,7 @@ class NowPlayingWidget : AppWidgetProvider() {
         /** A short description to tell placed widgets apart: its size and, once known, where it is. */
         fun describe(ctx: Context, id: Int): String {
             val app = ctx.applicationContext
-            val opts = AppWidgetManager.getInstance(app).getAppWidgetOptions(id)
+            val opts = options(app, id)
             val kind = when (legacyLayout(opts)) {
                 R.layout.widget_large -> "large"
                 R.layout.widget_medium -> "one row"
